@@ -156,7 +156,7 @@ impl Default for BackendConfig {
             }
             .to_string(),
             endpoints: BackendEndpointsConfigs::default(),
-            timeout_ms: 2000,
+            timeout_ms: 10_000,
             dev_position_id: None,
         }
     }
@@ -192,7 +192,7 @@ pub enum BackendEndpoint {
 impl BackendEndpoint {
     pub const fn timeout(&self) -> Option<Duration> {
         match self {
-            Self::ExchangeCode => Some(Duration::from_secs(2)),
+            Self::ExchangeCode => Some(Duration::from_secs(15)),
             _ => None,
         }
     }
