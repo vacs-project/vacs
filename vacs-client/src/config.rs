@@ -131,6 +131,8 @@ pub struct BackendConfig {
     pub endpoints: BackendEndpointsConfigs,
     /// Timeout for HTTP requests to the server, in milliseconds.
     pub timeout_ms: u64,
+    /// Timeout for establishing the connection to the server, in milliseconds.
+    pub connect_timeout_ms: u64,
     /// Position to connect as. Only honored by development and release candidate builds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dev_position_id: Option<PositionId>,
@@ -157,6 +159,7 @@ impl Default for BackendConfig {
             .to_string(),
             endpoints: BackendEndpointsConfigs::default(),
             timeout_ms: 10_000,
+            connect_timeout_ms: 5_000,
             dev_position_id: None,
         }
     }

@@ -146,6 +146,12 @@
           "description": "Base URL of the vacs server. Defaults to `https://vacs.network`.",
           "type": "string"
         },
+        "connect_timeout_ms": {
+          "description": "Timeout for establishing the connection to the server, in milliseconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
         "dev_position_id": {
           "description": "Position to connect as. Only honored by development and release candidate builds.",
           "anyOf": [
