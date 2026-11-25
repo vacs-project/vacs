@@ -507,7 +507,7 @@ fn profile_types() -> Vec<ProfileType> {
 
 fn profiles() -> Vec<Profile> {
     let types = profile_types();
-    let mixed_view_phone_columns = [None, Some(5)];
+    let mixed_view_columns = [(None, None), (Some(5), None), (None, Some(2))];
     profile_views()
         .into_iter()
         .flat_map(|view| {
@@ -517,11 +517,15 @@ fn profiles() -> Vec<Profile> {
                 .map(move |profile_type| (view, profile_type))
         })
         .enumerate()
-        .map(|(i, (view, profile_type))| Profile {
-            id: ProfileId::from("LOVV"),
-            view,
-            mixed_view_phone_columns: cycle(&mixed_view_phone_columns, i),
-            profile_type,
+        .map(|(i, (view, profile_type))| {
+            let (phone, radio) = cycle(&mixed_view_columns, i);
+            Profile {
+                id: ProfileId::from("LOVV"),
+                view,
+                mixed_view_phone_columns: phone,
+                mixed_view_radio_columns: radio,
+                profile_type,
+            }
         })
         .collect()
 }
