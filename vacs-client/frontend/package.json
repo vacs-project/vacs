@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",
-    "@tauri-apps/api": "^2.12.4",
+    "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-deep-link": "^2.6.3",
     "@tauri-apps/plugin-log": "^2.10.2",
     "clsx": "^2.1.1",
