@@ -7,7 +7,7 @@ import {invoke} from "./transport";
 import {setupAuthListeners} from "./listeners/auth-listener.ts";
 import telephone from "./assets/telephone.svg";
 import ErrorOverlay from "./components/overlays/ErrorOverlay.tsx";
-import {invokeSafe} from "./error.ts";
+import {Error, invokeSafe, openErrorOverlayFromUnknown} from "./error.ts";
 import {setupErrorListeners} from "./listeners/error-listener.ts";
 import LinkButton from "./components/ui/LinkButton.tsx";
 import {setupSignalingListeners} from "./listeners/signaling-listener.ts";
@@ -45,7 +45,9 @@ function App() {
     usePageSync();
 
     useEffect(() => {
-        void invoke("app_frontend_ready");
+        void invoke<Error[] | null>("app_frontend_ready").then(errors =>
+            errors?.forEach(openErrorOverlayFromUnknown),
+        );
 
         const cleanups: (() => void)[] = [];
 

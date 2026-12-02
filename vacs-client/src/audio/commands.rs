@@ -1,6 +1,6 @@
 use crate::app::state::AppState;
 use crate::app::state::signaling::AppStateSignalingExt;
-use crate::audio::manager::AudioManagerHandle;
+use crate::audio::manager::{AudioManagerHandle, StreamStart};
 use crate::audio::source_type::{RingSoundError, SourceType, load_ring_clip};
 use crate::audio::{
     AudioConfig, AudioDevices, AudioHosts, AudioVolumes, ClientAudioDeviceType, InputLevelMeter,
@@ -80,13 +80,13 @@ pub async fn audio_set_host(
             app.clone(),
             &audio_config,
             PlaybackDeviceType::Output,
-            None,
+            StreamStart::UserSelection,
         )?;
         audio_manager.write().switch_playback_device(
             app.clone(),
             &audio_config,
             PlaybackDeviceType::Speaker,
-            None,
+            StreamStart::UserSelection,
         )?;
 
         state.config.audio = audio_config;
@@ -186,7 +186,7 @@ pub async fn audio_set_device(
                     app.clone(),
                     &audio_config,
                     PlaybackDeviceType::Output,
-                    None,
+                    StreamStart::UserSelection,
                 )?;
 
                 state.config.audio = audio_config;
@@ -201,7 +201,7 @@ pub async fn audio_set_device(
                     app.clone(),
                     &audio_config,
                     PlaybackDeviceType::Speaker,
-                    None,
+                    StreamStart::UserSelection,
                 )?;
 
                 state.config.audio = audio_config;
@@ -225,7 +225,7 @@ pub async fn audio_set_device(
                 Arc::new(move |level| {
                     app.emit("audio:input-level", level).ok();
                 }),
-                None,
+                StreamStart::UserSelection,
             )?;
         }
 
@@ -465,7 +465,7 @@ pub async fn audio_start_input_level_meter(
         Arc::new(move |level| {
             app.emit("audio:input-level", level).ok();
         }),
-        None,
+        StreamStart::Automatic,
     )?;
     audio_manager.add_level_meter_user();
 

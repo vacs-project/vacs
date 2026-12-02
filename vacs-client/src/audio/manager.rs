@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{broadcast, mpsc};
 use vacs_audio::EncodedAudioFrame;
 use vacs_audio::backend::AudioBackend;
-use vacs_audio::device::{AudioBackendExt, DeviceType, Fallback};
+use vacs_audio::device::{AudioBackendExt, DeviceType, Fallback, StreamDevice};
 use vacs_audio::error::AudioError;
 use vacs_audio::sources::opus::OpusSource;
 use vacs_audio::sources::wav::WavClip;
@@ -29,6 +29,34 @@ const RESTART_COOLDOWN: Duration = Duration::from_secs(2);
 type SourceMap = HashMap<SourceType, AudioSourceId>;
 type RingClipMap = HashMap<RingSoundType, WavClip>;
 
+/// Why a stream is started, which decides whether it may move to another device when the
+/// configured one fails to start.
+#[derive(Clone, Copy, Debug)]
+pub enum StreamStart {
+    /// Startup or an implicit attach: another device keeps the app usable.
+    Automatic,
+    /// The user picked the device: a failure is reported so the selection can be rolled back.
+    UserSelection,
+    /// Rebuilding a stream after a runtime error, started at the given time.
+    Restart(Instant),
+}
+
+impl StreamStart {
+    fn restarted_at(self) -> Option<Instant> {
+        match self {
+            StreamStart::Restart(at) => Some(at),
+            StreamStart::Automatic | StreamStart::UserSelection => None,
+        }
+    }
+
+    fn fallback(self) -> Fallback {
+        match self {
+            StreamStart::UserSelection => Fallback::Never,
+            StreamStart::Automatic | StreamStart::Restart(_) => Fallback::Allowed,
+        }
+    }
+}
+
 pub struct AudioManager {
     backend: Arc<dyn AudioBackend>,
     output: PlaybackStream,
@@ -42,6 +70,7 @@ pub struct AudioManager {
     level_meter_users: usize,
     // Decoded once, so stream rebuilds (device switches, recovery) never touch the disk.
     ring_clips: RingClipMap,
+    pending_errors: Vec<FrontendError>,
 }
 
 pub type AudioManagerHandle = Arc<RwLock<AudioManager>>;
@@ -66,7 +95,9 @@ impl AudioManager {
             }
         }
 
-        let (output, output_source_ids) = Self::create_playback_stream(
+        let mut pending_errors = Vec::new();
+
+        let (output, output_source_ids, is_fallback) = Self::create_playback_stream(
             &*backend,
             app.clone(),
             (
@@ -75,12 +106,15 @@ impl AudioManager {
             ),
             audio_config,
             &ring_clips,
-            None,
+            StreamStart::Automatic,
             PlaybackDeviceType::Output,
         )?;
+        if is_fallback {
+            pending_errors.push(device_fallback_error(PlaybackDeviceType::Output));
+        }
 
         let (speaker, speaker_source_ids) = if audio_config.speaker_enabled {
-            let (speaker, speaker_source_ids) = Self::create_playback_stream(
+            match Self::create_playback_stream(
                 &*backend,
                 app,
                 (
@@ -89,10 +123,23 @@ impl AudioManager {
                 ),
                 audio_config,
                 &ring_clips,
-                None,
+                StreamStart::Automatic,
                 PlaybackDeviceType::Speaker,
-            )?;
-            (Some(speaker), speaker_source_ids)
+            ) {
+                Ok((speaker, speaker_source_ids, is_fallback)) => {
+                    if is_fallback {
+                        pending_errors.push(device_fallback_error(PlaybackDeviceType::Speaker));
+                    }
+                    (Some(speaker), speaker_source_ids)
+                }
+                Err(err) => {
+                    log::warn!(
+                        "Failed to start speaker device, disabling it for this session: {err:?}"
+                    );
+                    pending_errors.push(speaker_disabled_error());
+                    (None, HashMap::new())
+                }
+            }
         } else {
             (None, HashMap::new())
         };
@@ -107,7 +154,19 @@ impl AudioManager {
             call_output_source_ids: HashSet::new(),
             level_meter_users: 0,
             ring_clips,
+            pending_errors,
         })
+    }
+
+    pub fn take_pending_errors(&mut self) -> Vec<FrontendError> {
+        std::mem::take(&mut self.pending_errors)
+    }
+
+    /// Runs without the speaker stream until a speaker device is selected again or the app
+    /// restarts, so its sounds play on the output device. The config is left untouched.
+    fn disable_speaker(&mut self) {
+        self.speaker = None;
+        self.speaker_source_ids = HashMap::new();
     }
 
     pub fn has_ring_clip(&self, ring_type: RingSoundType) -> bool {
@@ -132,7 +191,7 @@ impl AudioManager {
         app: AppHandle,
         audio_config: &AudioConfig,
         device_type: PlaybackDeviceType,
-        restarted_at: Option<Instant>,
+        start: StreamStart,
     ) -> Result<(), Error> {
         if device_type == PlaybackDeviceType::Speaker && !audio_config.speaker_enabled {
             self.speaker = None;
@@ -151,15 +210,19 @@ impl AudioManager {
             ),
         };
 
-        let (stream, source_ids) = Self::create_playback_stream(
+        let (stream, source_ids, is_fallback) = Self::create_playback_stream(
             &*self.backend,
-            app,
+            app.clone(),
             (device_id, device_name),
             audio_config,
             &self.ring_clips,
-            restarted_at,
+            start,
             device_type,
         )?;
+        if is_fallback {
+            app.emit::<FrontendError>("error", device_fallback_error(device_type))
+                .ok();
+        }
 
         match device_type {
             PlaybackDeviceType::Output => {
@@ -196,21 +259,29 @@ impl AudioManager {
             self.level_meter_users = 0;
         };
 
-        let (device, is_fallback) = self.backend.open(
+        let ((capture, mut error_rx), is_fallback) = self.backend.open(
             DeviceType::Input,
             audio_config.host_name.as_deref(),
             audio_config.input_device_id.as_deref(),
             audio_config.input_device_name.as_deref(),
-            Fallback::Never,
-            Ok,
+            Fallback::Allowed,
+            |device| {
+                let (error_tx, error_rx) = mpsc::channel(AUDIO_STREAM_ERROR_CHANNEL_SIZE);
+                CaptureStream::start(
+                    device,
+                    audio_config.input_device_volume,
+                    audio_config.input_device_volume_amp,
+                    error_tx,
+                    muted,
+                )
+                .map(|capture| (capture, error_rx))
+            },
         )?;
         if is_fallback {
             app.emit::<FrontendError>("error", FrontendError::from(Error::AudioDevice(Box::from(AudioError::Other(
                 anyhow::anyhow!("Selected audio input device is not available, falling back to next best option. End your call to check your audio settings.")
             )))).non_critical()).ok();
         }
-
-        let (error_tx, mut error_rx) = mpsc::channel(AUDIO_STREAM_ERROR_CHANNEL_SIZE);
 
         let app_clone = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -232,14 +303,6 @@ impl AudioManager {
                 .ok();
         });
 
-        let capture = CaptureStream::start(
-            device,
-            audio_config.input_device_volume,
-            audio_config.input_device_volume_amp,
-            error_tx,
-            muted,
-        )?;
-
         app_clone
             .emit("audio:stop-input-level-meter", Value::Null)
             .ok();
@@ -254,7 +317,7 @@ impl AudioManager {
         app: AppHandle,
         audio_config: &AudioConfig,
         emit: Arc<dyn Fn(InputLevel) + Send + Sync>,
-        restarted_at: Option<Instant>,
+        start: StreamStart,
     ) -> Result<(), Error> {
         if self
             .input
@@ -265,16 +328,31 @@ impl AudioManager {
             return Ok(());
         }
 
-        let (device, _) = self.backend.open(
+        let start_meter = |device: StreamDevice| {
+            let (error_tx, error_rx) = mpsc::channel(AUDIO_STREAM_ERROR_CHANNEL_SIZE);
+            let emit = emit.clone();
+            CaptureStream::start_level_meter(
+                device,
+                Box::new(move |level| emit(level)),
+                audio_config.input_device_volume,
+                audio_config.input_device_volume_amp,
+                error_tx,
+            )
+            .map(|meter| (meter, error_rx))
+        };
+        let ((meter, mut error_rx), is_fallback) = self.backend.open(
             DeviceType::Input,
             audio_config.host_name.as_deref(),
             audio_config.input_device_id.as_deref(),
             audio_config.input_device_name.as_deref(),
-            Fallback::Never,
-            Ok,
+            start.fallback(),
+            start_meter,
         )?;
-
-        let (error_tx, mut error_rx) = mpsc::channel(AUDIO_STREAM_ERROR_CHANNEL_SIZE);
+        if is_fallback {
+            app.emit::<FrontendError>("error", device_fallback_error("input"))
+                .ok();
+        }
+        let restarted_at = start.restarted_at();
 
         let audio_config_clone = audio_config.clone();
         let emit_clone = emit.clone();
@@ -330,7 +408,7 @@ impl AudioManager {
                     app.clone(),
                     &audio_config_clone,
                     emit_clone.clone(),
-                    Some(Instant::now()),
+                    StreamStart::Restart(Instant::now()),
                 );
 
             if let Err(err) = res {
@@ -351,13 +429,7 @@ impl AudioManager {
             );
         });
 
-        self.input = Some(CaptureStream::start_level_meter(
-            device,
-            Box::new(move |level| emit(level)),
-            audio_config.input_device_volume,
-            audio_config.input_device_volume_amp,
-            error_tx,
-        )?);
+        self.input = Some(meter);
         Ok(())
     }
 
@@ -622,29 +694,34 @@ impl AudioManager {
         device: (Option<&str>, Option<&str>),
         audio_config: &AudioConfig,
         ring_clips: &RingClipMap,
-        restarted_at: Option<Instant>,
+        start: StreamStart,
         device_type: PlaybackDeviceType,
-    ) -> Result<(PlaybackStream, SourceMap), Error> {
+    ) -> Result<(PlaybackStream, SourceMap, bool), Error> {
         let (device_id, device_name) = device;
-        let (device, is_fallback) = backend.open(
+        // Each attempt gets its own channel, so an error from a device that failed to start
+        // cannot reach the recovery task of the stream that replaced it.
+        let start_stream = |device: StreamDevice| {
+            let (error_tx, error_rx) = mpsc::channel(AUDIO_STREAM_ERROR_CHANNEL_SIZE);
+            PlaybackStream::start(device, error_tx).map(|stream| (stream, error_rx))
+        };
+        // The speaker is optional: a failure disables it rather than moving its sounds onto
+        // another device.
+        let fallback = match device_type {
+            PlaybackDeviceType::Output => start.fallback(),
+            PlaybackDeviceType::Speaker => Fallback::Never,
+        };
+        let ((output, mut error_rx), is_fallback) = backend.open(
             DeviceType::Output,
             audio_config.host_name.as_deref(),
             device_id,
             device_name,
-            Fallback::Never,
-            Ok,
+            fallback,
+            start_stream,
         )?;
-        if is_fallback {
-            app.emit::<FrontendError>("error", FrontendError::from(Error::AudioDevice(Box::from(AudioError::Other(
-                anyhow::anyhow!("Selected audio output device is not available, falling back to next best option. Check your audio settings.")
-            )))).non_critical()).ok();
-        }
 
-        let sample_rate = device.sample_rate() as f32;
-        let channels = device.channels() as usize;
-
-        let (error_tx, mut error_rx) = mpsc::channel(AUDIO_STREAM_ERROR_CHANNEL_SIZE);
-        let output = PlaybackStream::start(device, error_tx)?;
+        let sample_rate = output.sample_rate() as f32;
+        let channels = output.channels() as usize;
+        let restarted_at = start.restarted_at();
 
         tauri::async_runtime::spawn(async move {
             // Handle only the first error event: every recovery path either
@@ -742,7 +819,7 @@ impl AudioManager {
             );
         }
 
-        Ok((output, source_ids))
+        Ok((output, source_ids, is_fallback))
     }
 
     pub fn add_audio_source(
@@ -835,6 +912,12 @@ async fn handle_playback_stream_error(
     let in_restart_cooldown = restarted_at.is_some_and(|t| t.elapsed() < RESTART_COOLDOWN);
 
     let give_up = |app: &AppHandle| {
+        if device_type == PlaybackDeviceType::Speaker {
+            app.state::<AudioManagerHandle>().write().disable_speaker();
+            app.emit::<FrontendError>("error", speaker_disabled_error())
+                .ok();
+            return;
+        }
         app.emit::<FrontendError>("error", Error::AudioDevice(Box::from(AudioError::Other(
             anyhow::anyhow!("Audio {device_type} device failed to start irrecoverably, check your audio settings and restart the application.")
         ))).into()).ok();
@@ -879,7 +962,7 @@ async fn handle_playback_stream_error(
             app.clone(),
             &state.config.audio,
             device_type,
-            Some(Instant::now()),
+            StreamStart::Restart(Instant::now()),
         )
     };
 
@@ -898,4 +981,18 @@ async fn handle_playback_stream_error(
     // plugin spin-up), and a restart onto a fallback device already emits its
     // own toast via the is_fallback path.
     log::info!("Successfully restarted {device_type} device after failure, continuing playback");
+}
+
+fn device_fallback_error(device_type: impl std::fmt::Display) -> FrontendError {
+    FrontendError::from(Error::AudioDevice(Box::from(AudioError::Other(anyhow::anyhow!(
+        "Selected audio {device_type} device is not available, falling back to next best option. Check your audio settings."
+    )))))
+    .non_critical()
+}
+
+fn speaker_disabled_error() -> FrontendError {
+    FrontendError::from(Error::AudioDevice(Box::from(AudioError::Other(anyhow::anyhow!(
+        "Selected audio speaker device could not be started, its sounds play on the output device instead. Check your audio settings."
+    )))))
+    .non_critical()
 }

@@ -19,12 +19,13 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use vacs_signaling::protocol::profile::ProfileId;
 use vacs_vatsim::coverage::profile::Profile;
 
+/// Returns the errors raised during startup.
 #[tauri::command]
 pub async fn app_frontend_ready(
     app: AppHandle,
     app_state: State<'_, AppState>,
     window: WebviewWindow,
-) -> Result<(), Error> {
+) -> Result<Vec<FrontendError>, Error> {
     log::info!("Frontend ready");
     let capabilities = Capabilities::default();
 
@@ -81,7 +82,10 @@ pub async fn app_frontend_ready(
         app.exit(1);
     };
 
-    Ok(())
+    Ok(app
+        .state::<AudioManagerHandle>()
+        .write()
+        .take_pending_errors())
 }
 
 // Async keeps the body off the webview's event loop, and the blocking pool keeps the directory
