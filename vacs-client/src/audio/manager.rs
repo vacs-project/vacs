@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{broadcast, mpsc};
 use vacs_audio::EncodedAudioFrame;
 use vacs_audio::backend::AudioBackend;
-use vacs_audio::device::{AudioBackendExt, DeviceType};
+use vacs_audio::device::{AudioBackendExt, DeviceType, Fallback};
 use vacs_audio::error::AudioError;
 use vacs_audio::sources::opus::OpusSource;
 use vacs_audio::sources::wav::WavClip;
@@ -201,6 +201,8 @@ impl AudioManager {
             audio_config.host_name.as_deref(),
             audio_config.input_device_id.as_deref(),
             audio_config.input_device_name.as_deref(),
+            Fallback::Never,
+            Ok,
         )?;
         if is_fallback {
             app.emit::<FrontendError>("error", FrontendError::from(Error::AudioDevice(Box::from(AudioError::Other(
@@ -268,6 +270,8 @@ impl AudioManager {
             audio_config.host_name.as_deref(),
             audio_config.input_device_id.as_deref(),
             audio_config.input_device_name.as_deref(),
+            Fallback::Never,
+            Ok,
         )?;
 
         let (error_tx, mut error_rx) = mpsc::channel(AUDIO_STREAM_ERROR_CHANNEL_SIZE);
@@ -627,6 +631,8 @@ impl AudioManager {
             audio_config.host_name.as_deref(),
             device_id,
             device_name,
+            Fallback::Never,
+            Ok,
         )?;
         if is_fallback {
             app.emit::<FrontendError>("error", FrontendError::from(Error::AudioDevice(Box::from(AudioError::Other(

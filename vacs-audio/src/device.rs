@@ -8,6 +8,7 @@ use rubato::{
     Async, FixedAsync, SincInterpolationParameters, SincInterpolationType, WindowFunction,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fmt::{Debug, Display, Formatter};
 use tracing::instrument;
 
@@ -133,16 +134,34 @@ impl Debug for StreamDevice {
     }
 }
 
+/// Whether [`AudioBackendExt::open`] may move to another device when the selected one fails
+/// to start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fallback {
+    Allowed,
+    Never,
+}
+
 /// Extension trait for [`AudioBackend`] that adds device selection,
 /// config scoring, and host/device enumeration logic.
 pub trait AudioBackendExt: AudioBackend {
-    fn open(
+    /// Selects a device by ID, then by name, then the system default, and starts a stream on
+    /// it with `start`. With [`Fallback::Allowed`], a failed start is retried on the system
+    /// default device and then the other devices, best stream config first.
+    ///
+    /// Returns the stream and whether it runs on a device other than the preferred one, or the
+    /// selected device's error if none starts.
+    fn open<S, F>(
         &self,
         device_type: DeviceType,
         preferred_host: Option<&str>,
         preferred_device_id: Option<&str>,
         preferred_device_name: Option<&str>,
-    ) -> Result<(StreamDevice, bool), AudioError>;
+        fallback: Fallback,
+        start: F,
+    ) -> Result<(S, bool), AudioError>
+    where
+        F: FnMut(StreamDevice) -> Result<S, AudioError>;
 
     fn all_host_names(&self) -> Vec<String>;
     fn default_host_name(&self) -> String;
@@ -178,14 +197,19 @@ pub trait AudioBackendExt: AudioBackend {
 }
 
 impl<T: AudioBackend + ?Sized> AudioBackendExt for T {
-    #[instrument(level = "debug", skip(self), err)]
-    fn open(
+    #[instrument(level = "debug", skip(self, start), err)]
+    fn open<S, F>(
         &self,
         device_type: DeviceType,
         preferred_host: Option<&str>,
         preferred_device_id: Option<&str>,
         preferred_device_name: Option<&str>,
-    ) -> Result<(StreamDevice, bool), AudioError> {
+        fallback: Fallback,
+        mut start: F,
+    ) -> Result<(S, bool), AudioError>
+    where
+        F: FnMut(StreamDevice) -> Result<S, AudioError>,
+    {
         let host = select_host(self, preferred_host);
         let (device, config, is_fallback) = pick_device_with_stream_config(
             device_type,
@@ -194,14 +218,39 @@ impl<T: AudioBackend + ?Sized> AudioBackendExt for T {
             preferred_device_name,
         )?;
 
-        Ok((
-            StreamDevice {
+        let selected_key = device_key(device.as_ref());
+        let selected_err = match start(StreamDevice {
+            device_type,
+            device,
+            config,
+        }) {
+            Ok(stream) => return Ok((stream, is_fallback)),
+            Err(err) if fallback == Fallback::Never => return Err(err),
+            Err(err) => err,
+        };
+        tracing::warn!(
+            err = ?selected_err,
+            "Failed to start stream on selected device, trying other devices"
+        );
+
+        for (device, config) in fallback_candidates(device_type, host.as_ref(), &selected_key) {
+            let device_name = device.name();
+            match start(StreamDevice {
                 device_type,
                 device,
                 config,
-            },
-            is_fallback,
-        ))
+            }) {
+                Ok(stream) => {
+                    tracing::info!(%device_name, "Started stream on fallback device");
+                    return Ok((stream, true));
+                }
+                Err(err) => {
+                    tracing::warn!(?err, %device_name, "Failed to start stream on fallback device");
+                }
+            }
+        }
+
+        Err(selected_err)
     }
 
     #[instrument(level = "debug", skip(self))]
@@ -315,50 +364,30 @@ fn pick_device_with_stream_config(
     preferred_device_id: Option<&str>,
     preferred_device_name: Option<&str>,
 ) -> Result<(Box<dyn AudioDevice>, StreamConfig, bool), AudioError> {
-    let (mut device, mut is_fallback) = select_device(
+    let (device, is_fallback) = select_device(
         device_type,
         host,
         preferred_device_id,
         preferred_device_name,
     )?;
 
-    let (stream_config, _) = match pick_best_stream_config(device_type, device.as_ref()) {
-        Ok(stream_config) => stream_config,
+    match pick_best_stream_config(device_type, device.as_ref()) {
+        Ok((config, _)) => Ok((device, config, is_fallback)),
         Err(err) => {
-            tracing::warn!(?err, device = ?device, "Failed to pick stream config for preferred device, picking best fallback device");
-
-            let devices = host_devices(device_type, host)?;
-            let mut best_fallback: Option<(Box<dyn AudioDevice>, StreamConfig, StreamConfigScore)> =
-                None;
-
-            for dev in devices {
-                if let Ok((config, score)) = pick_best_stream_config(device_type, dev.as_ref()) {
-                    match &mut best_fallback {
-                        None => best_fallback = Some((dev, config, score)),
-                        Some((_, _, best_score)) => {
-                            if score < *best_score {
-                                *best_score = score;
-                                best_fallback = Some((dev, config, score));
-                            }
-                        }
-                    }
-                }
-            }
-
-            if let Some((dev, config, score)) = best_fallback {
-                tracing::info!(device_name = %dev.name(), ?config, "Selected fallback device");
-                device = dev;
-                is_fallback = true;
-                (config, score)
-            } else {
-                return Err(AudioError::Other(anyhow::anyhow!(
-                    "No supported stream config found for any device"
-                )));
-            }
+            tracing::warn!(?err, device = ?device, "Failed to pick stream config for preferred device, picking fallback device");
+            let (device, config) =
+                fallback_candidates(device_type, host, &device_key(device.as_ref()))
+                    .into_iter()
+                    .next()
+                    .ok_or_else(|| {
+                        AudioError::Other(anyhow::anyhow!(
+                            "No supported stream config found for any device"
+                        ))
+                    })?;
+            tracing::info!(device_name = %device.name(), ?config, "Selected fallback device");
+            Ok((device, config, true))
         }
-    };
-
-    Ok((device, stream_config, is_fallback))
+    }
 }
 
 #[instrument(level = "trace", err, skip(host), fields(host = host.name()))]
@@ -370,6 +399,54 @@ fn host_devices(
         DeviceType::Input => host.input_devices(),
         DeviceType::Output => host.output_devices(),
     }
+}
+
+fn device_key(device: &dyn AudioDevice) -> String {
+    device.id().unwrap_or_else(|| device.name())
+}
+
+/// The system default device first, then every other device that supports the direction,
+/// ordered by their best stream config. Each device appears once, and `exclude` not at all.
+fn fallback_candidates(
+    device_type: DeviceType,
+    host: &dyn AudioHost,
+    exclude: &str,
+) -> Vec<(Box<dyn AudioDevice>, StreamConfig)> {
+    let mut seen = HashSet::from([exclude.to_owned()]);
+    let mut candidates = Vec::new();
+
+    let default_device = match device_type {
+        DeviceType::Input => host.default_input_device(),
+        DeviceType::Output => host.default_output_device(),
+    };
+    if let Some(device) = default_device
+        && seen.insert(device_key(device.as_ref()))
+        && let Ok((config, _)) = pick_best_stream_config(device_type, device.as_ref())
+    {
+        candidates.push((device, config));
+    }
+
+    let devices = host_devices(device_type, host).unwrap_or_else(|err| {
+        tracing::warn!(?err, "Failed to list fallback devices");
+        Vec::new()
+    });
+    let mut scored = devices
+        .into_iter()
+        .filter(|device| device.supports_direction(device_type.into()))
+        .filter(|device| seen.insert(device_key(device.as_ref())))
+        .filter_map(|device| {
+            let (config, score) = pick_best_stream_config(device_type, device.as_ref()).ok()?;
+            Some((score, device, config))
+        })
+        .collect::<Vec<_>>();
+    scored.sort_by_key(|(score, ..)| *score);
+    candidates.extend(
+        scored
+            .into_iter()
+            .map(|(_, device, config)| (device, config)),
+    );
+
+    candidates
 }
 
 #[instrument(level = "trace", err, skip(host), fields(host = host.name()))]
