@@ -36,6 +36,12 @@ pub struct MockDeviceConfig {
     pub min_sample_rate: u32,
     pub max_sample_rate: u32,
     pub channels: u16,
+    /// Makes building a stream on this device fail, like a device that is listed but broken.
+    #[serde(default)]
+    pub fail_start: bool,
+    /// Makes the device report no supported stream configs.
+    #[serde(default)]
+    pub no_stream_config: bool,
 }
 
 impl Default for MockBackendConfig {
@@ -48,6 +54,8 @@ impl Default for MockBackendConfig {
                 min_sample_rate: 48000,
                 max_sample_rate: 48000,
                 channels: 1,
+                fail_start: false,
+                no_stream_config: false,
             }],
             output_devices: vec![MockDeviceConfig {
                 name: "Mock Speaker".to_string(),
@@ -55,6 +63,8 @@ impl Default for MockBackendConfig {
                 min_sample_rate: 48000,
                 max_sample_rate: 48000,
                 channels: 2,
+                fail_start: false,
+                no_stream_config: false,
             }],
         }
     }
@@ -157,6 +167,8 @@ struct MockDevice {
     min_sample_rate: u32,
     max_sample_rate: u32,
     channels: u16,
+    fail_start: bool,
+    no_stream_config: bool,
     direction: DeviceDirection,
 }
 
@@ -168,6 +180,8 @@ impl MockDevice {
             min_sample_rate: config.min_sample_rate,
             max_sample_rate: config.max_sample_rate,
             channels: config.channels,
+            fail_start: config.fail_start,
+            no_stream_config: config.no_stream_config,
             direction,
         }
     }
@@ -197,14 +211,14 @@ impl AudioDevice for MockDevice {
 
     fn supported_input_configs(&self) -> Result<Vec<StreamConfigRange>, AudioError> {
         match self.direction {
-            DeviceDirection::Input => Ok(vec![self.config_range()]),
+            DeviceDirection::Input if !self.no_stream_config => Ok(vec![self.config_range()]),
             _ => Ok(Vec::new()),
         }
     }
 
     fn supported_output_configs(&self) -> Result<Vec<StreamConfigRange>, AudioError> {
         match self.direction {
-            DeviceDirection::Output => Ok(vec![self.config_range()]),
+            DeviceDirection::Output if !self.no_stream_config => Ok(vec![self.config_range()]),
             _ => Ok(Vec::new()),
         }
     }
@@ -215,6 +229,9 @@ impl AudioDevice for MockDevice {
         mut data_callback: Box<dyn FnMut(&[f32]) + Send + 'static>,
         _error_callback: Box<dyn FnMut(AudioError) + Send + 'static>,
     ) -> Result<Box<dyn AudioStream>, AudioError> {
+        if self.fail_start {
+            return Err(AudioError::DeviceNotAvailable);
+        }
         spawn_mock_tick_thread("mock-input-stream", buffer_len(config), move |buf| {
             data_callback(buf);
         })
@@ -226,6 +243,9 @@ impl AudioDevice for MockDevice {
         mut data_callback: Box<dyn FnMut(&mut [f32]) + Send + 'static>,
         _error_callback: Box<dyn FnMut(AudioError) + Send + 'static>,
     ) -> Result<Box<dyn AudioStream>, AudioError> {
+        if self.fail_start {
+            return Err(AudioError::DeviceNotAvailable);
+        }
         spawn_mock_tick_thread("mock-output-stream", buffer_len(config), move |buf| {
             data_callback(buf);
             // Output discarded

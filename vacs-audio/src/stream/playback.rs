@@ -247,7 +247,7 @@ impl PlaybackStream {
 mod tests {
     use super::*;
     use crate::backend::mock::MockBackend;
-    use crate::device::AudioBackendExt;
+    use crate::device::{AudioBackendExt, Fallback};
 
     struct Silence;
 
@@ -261,11 +261,18 @@ mod tests {
     }
 
     fn open_output_stream() -> PlaybackStream {
-        let (device, _) = MockBackend::default()
-            .open(DeviceType::Output, None, None, None)
-            .expect("mock output device should open");
         let (error_tx, _error_rx) = mpsc::channel(1);
-        PlaybackStream::start(device, error_tx).expect("playback stream should start")
+        MockBackend::default()
+            .open(
+                DeviceType::Output,
+                None,
+                None,
+                None,
+                Fallback::Never,
+                |device| PlaybackStream::start(device, error_tx.clone()),
+            )
+            .expect("playback stream should start")
+            .0
     }
 
     struct DropThread(Arc<Mutex<Option<std::thread::ThreadId>>>);
