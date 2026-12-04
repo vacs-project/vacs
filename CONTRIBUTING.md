@@ -122,6 +122,8 @@ cd vacs-client && npm run -w frontend lint
 
 ### Testing
 
+New functionality and bug fixes should come with tests, added in the same pull request: Rust unit or integration tests, frontend tests, or end-to-end tests under `vacs-client/e2e`.
+
 ```sh
 cargo test --locked --workspace --all-targets --all-features   # all Rust tests
 cd vacs-client && npm test -w frontend                         # frontend tests
