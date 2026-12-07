@@ -64,6 +64,7 @@ def fetch_into(directory):
             mismatches.append(f"{entry['name']}: expected {entry['sha256']}, got {actual} from {entry['url']}")
             continue
         path = directory / entry["name"]
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         path.chmod(0o755)
     return mismatches
@@ -75,17 +76,26 @@ def bundler_downloads(source):
     if body is None:
         raise SystemExit("prepare_tools not found in the bundler source; re-check the pins by hand")
     body = body.group(0)
+    cache_dir = re.match(r"fn prepare_tools\(\s*(\w+): &Path", body).group(1)
 
     substitutions = {"arch": ARCH, "linuxdeploy_arch": ARCH, "tools_arch": ARCH}
-    for const, value in re.findall(r'const (\w+): &str = "([^"]+)";', body):
+    for const, value in re.findall(r'const (\w+): &str = "([^"]+)";', source):
         substitutions[const] = value
 
     def expand(template):
         return re.sub(r"\{(\w+)\}", lambda m: substitutions[m.group(1)], template)
 
+    paths = {cache_dir: ""}
+    for var, parent, formatted, literal in re.findall(
+        r'let (\w+)\s*=\s*(\w+)\.join\(\s*(?:format!\(\s*"([^"]+)"\s*,?\s*\)|"([^"]+)")', body
+    ):
+        if parent in paths:
+            paths[var] = f"{paths[parent]}{expand(formatted or literal)}/"
+
     names = [
-        expand(m.group(1) or m.group(2))
-        for m in re.finditer(r'tools_path\.join\(\s*(?:format!\(\s*"([^"]+)"|"([^"]+)")', body)
+        paths[var].rstrip("/")
+        for var in re.findall(r"write_and_make_executable\(&(\w+), &data\)", body)
+        if var in paths
     ]
     urls = [expand(url) for url in re.findall(r'"(https://[^"]+)"', body)]
     if not names or len(names) != len(urls):
