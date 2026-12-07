@@ -60,6 +60,7 @@
     "linux": {
       "deb": {
         "desktopTemplate": "bundle/linux/vacs.desktop",
+        "changelog": "CHANGELOG.md",
         "depends": [
           "libasound2",
           "libpulse0",
