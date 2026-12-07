@@ -1,6 +1,17 @@
 # https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 
 version: 2
+
+# `tauri build` refuses an npm package and its crate on different minor releases, so the two
+# ecosystems must move together.
+multi-ecosystem-groups:
+  tauri:
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00" # UTC
+    labels: ["dependencies"]
+
 updates:
   - package-ecosystem: "cargo"
     directory: "/"
@@ -13,6 +24,14 @@ updates:
     rebase-strategy: auto
     versioning-strategy: auto
     labels: ["dependencies", "rust"]
+    multi-ecosystem-group: "tauri"
+    patterns:
+      - "tauri"
+      - "tauri-build"
+      - "tauri-plugin-deep-link"
+      - "tauri-plugin-log"
+      - "tauri-plugin-single-instance"
+      - "tauri-plugin-updater"
     allow:
       - dependency-type: "direct"
       - dependency-name: "libspa*"
@@ -31,13 +50,6 @@ updates:
       tauri-wdio:
         patterns:
           - "tauri-plugin-wdio*"
-      tauri:
-        patterns:
-          - "tauri"
-          - "tauri-build"
-          - "tauri-plugin-*"
-        exclude-patterns:
-          - "tauri-plugin-wdio*"
 
   - package-ecosystem: "npm"
     directory: "/vacs-client"
@@ -51,6 +63,9 @@ updates:
     rebase-strategy: auto
     versioning-strategy: increase
     labels: ["dependencies", "node"]
+    multi-ecosystem-group: "tauri"
+    patterns:
+      - "@tauri-apps/*"
     groups:
       vitest:
         patterns:
@@ -71,9 +86,6 @@ updates:
         patterns:
           - "@wdio/*"
           - "webdriverio"
-      tauri:
-        patterns:
-          - "@tauri-apps/*"
 
   - package-ecosystem: "github-actions"
     directory: "/"
