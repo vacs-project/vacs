@@ -126,7 +126,7 @@ tracing = { version = "0.1.44", features = ["log"] }
 trackaudio = "0.3.0"
 url = "2.5.8"
 uuid = { version = "1.23.2", features = ["v7", "serde"] }
-vatsim-api = { version = "0.1.0", default-features = false }
+vatsim-api = { version = "0.2.0", default-features = false }
 vacs-audio = { path = "vacs-audio" }
 vacs-macros = { path = "vacs-macros" }
 vacs-protocol = { path = "vacs-protocol" }

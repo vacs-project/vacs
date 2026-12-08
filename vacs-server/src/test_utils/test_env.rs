@@ -597,7 +597,7 @@ pub fn test_controller(
         server: "TEST".to_owned(),
         visual_range: 300,
         text_atis: None,
-        last_updated: vatsim_api::chrono::Utc::now(),
-        logon_time: vatsim_api::chrono::Utc::now(),
+        last_updated: vatsim_api::jiff::Timestamp::now(),
+        logon_time: vatsim_api::jiff::Timestamp::now(),
     }
 }
