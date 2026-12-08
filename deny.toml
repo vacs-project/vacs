@@ -9,16 +9,9 @@ features = ["test-utils"]
 
 [advisories]
 ignore = [
-    { id = "RUSTSEC-2024-0370", reason = "tauri dependency" },
-    { id = "RUSTSEC-2024-0436", reason = "tower-sessions-redis-store dependency" },
     { id = "RUSTSEC-2026-0194", reason = "tauri/ashpd/rfd dependency" },
     { id = "RUSTSEC-2026-0195", reason = "tauri/ashpd/rfd dependency" },
-    { id = "RUSTSEC-2026-0370", reason = "zvariant 5 via tauri-plugin-single-instance, ashpd is on zbus 6" },
-    { id = "RUSTSEC-2026-0371", reason = "zbus_names 4 via tauri-plugin-single-instance, ashpd is on zbus 6" },
-    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5 via tauri-plugin-single-instance, ashpd is on zbus 6" },
     { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 via webrtc 0.17 dtls, fixed only by the webrtc 0.21 migration" },
-    { id = "RUSTSEC-2026-0441", reason = "pin-utils via hyper and nix 0.26, no fixed release" },
-    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, via oauth2, octocrab and vatsim-api, no fixed release" },
     { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4 via webrtc 0.17 dtls, AVX-512 backend needs a nightly build and x25519 is unaffected" },
 ]
 
@@ -54,8 +47,6 @@ unknown-registry = "warn"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
-    "https://github.com/maxcountryman/axum-login",
-    "https://github.com/maxcountryman/tower-sessions-stores",
     "https://github.com/aembke/redis-protocol.rs",
 ]
 

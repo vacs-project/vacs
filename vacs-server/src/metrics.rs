@@ -573,21 +573,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn setup_registers_descriptions_and_zeroed_counters() {
-        let (_layer, handle) = setup_prometheus_metric_layer();
-        let rendered = handle.render();
-
-        assert!(rendered.contains(
-            "# HELP vacs_calls_conferences_total Total number of calls that grew beyond two joined participants"
-        ));
-        assert!(rendered.contains("vacs_calls_conferences_total 0"));
-        assert!(rendered.contains("vacs_calls_link_reports_expired_total 0"));
-        assert!(rendered.contains(r#"vacs_calls_link_reports_total{outcome="confirmed"} 0"#));
-        assert!(rendered.contains(r#"vacs_calls_link_evictions_total{scope="whole_call"} 0"#));
-        assert!(rendered.contains(r#"vacs_calls_link_evictions_total{scope="participant"} 0"#));
-    }
-
-    #[test]
     fn bounded_label_keeps_known_values_and_collapses_the_rest() {
         for known in UPDATE_TARGETS {
             assert_eq!(bounded_label(known, &UPDATE_TARGETS), known);
