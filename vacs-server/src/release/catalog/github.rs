@@ -379,7 +379,7 @@ impl GitHubCatalog {
             channel,
             required: self.is_release_required(&release.body),
             notes: release.body.clone(),
-            pub_date: release.published_at.map(|t| t.to_rfc3339()),
+            pub_date: release.published_at.map(|t| t.to_string()),
             assets,
         };
 
