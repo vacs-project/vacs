@@ -10,6 +10,7 @@ multi-ecosystem-groups:
       interval: weekly
       day: monday
       time: "06:00" # UTC
+    open-pull-requests-limit: 20
     labels: ["dependencies"]
 
 updates:
@@ -20,7 +21,6 @@ updates:
       time: "06:00" # UTC
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 20
     rebase-strategy: auto
     versioning-strategy: auto
     labels: ["dependencies", "rust"]
@@ -59,7 +59,6 @@ updates:
       time: "06:00" # UTC
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 20
     rebase-strategy: auto
     versioning-strategy: increase
     labels: ["dependencies", "node"]
