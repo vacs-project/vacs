@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.1.0](https://github.com/vacs-project/vacs/compare/vacs-client-v3.0.1...vacs-client-v3.1.0) (2026-12-12)
+
+
+### Features
+
+* add predefined conference keys ([#1383](https://github.com/vacs-project/vacs/issues/1383)) ([6d72535](https://github.com/vacs-project/vacs/commit/6d72535e77172357f42cfdcc3f2ce5ca8d4869ca))
+
+
+### Bug Fixes
+
+* **vacs-client:** stop playback when pressing END ([#1381](https://github.com/vacs-project/vacs/issues/1381)) ([71b7bf3](https://github.com/vacs-project/vacs/commit/71b7bf3a917484dce538a9bd22bd02d6a05a83ea))
+
 ## [3.0.1](https://github.com/vacs-project/vacs/compare/vacs-client-v3.0.0...vacs-client-v3.0.1) (2026-10-29)
 
 
