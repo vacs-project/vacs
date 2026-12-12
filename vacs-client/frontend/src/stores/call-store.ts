@@ -752,12 +752,12 @@ export const startCall = async (...targets: CallTarget[]) => {
     if (callDisplay !== undefined && conferenceState !== "modify") {
         return;
     } else if (callDisplay?.call.isConferenceLeader === false) {
-        openErrorOverlay(
-            "Call",
-            "You are not the conference leader. Can not invite target to call.",
-            false,
-            5000,
-        );
+        openErrorOverlay({
+            title: "Call",
+            detail: "You are not the conference leader. Can not invite target to call.",
+            isNonCritical: false,
+            timeoutMs: 5000,
+        });
         return;
     }
 
@@ -778,27 +778,32 @@ export const startCall = async (...targets: CallTarget[]) => {
               callDisplay.call.invitedTargets.length
             : 0;
     if (maxConferenceSize !== undefined && currentCallSize + targets.length > maxConferenceSize) {
-        openErrorOverlay(
-            "Call",
-            `Max conference size of ${maxConferenceSize} exceeded.`,
-            false,
-            5000,
-        );
+        openErrorOverlay({
+            title: "Call",
+            detail: `Max conference size of ${maxConferenceSize} exceeded.`,
+            isNonCritical: false,
+            timeoutMs: 5000,
+        });
         return;
     }
 
     const {cid} = useAuthStore.getState();
 
     if (cid === undefined) {
-        openErrorOverlay(
-            "Unauthenticated",
-            "You are unauthenticated and cannot start a call",
-            false,
-            5000,
-        );
+        openErrorOverlay({
+            title: "Unauthenticated",
+            detail: "You are unauthenticated and cannot start a call",
+            isNonCritical: false,
+            timeoutMs: 5000,
+        });
         return;
     } else if (targets.some(target => target.client === cid)) {
-        openErrorOverlay("Call error", "You cannot call yourself", false, 5000);
+        openErrorOverlay({
+            title: "Call error",
+            detail: "You cannot call yourself",
+            isNonCritical: false,
+            timeoutMs: 5000,
+        });
         return;
     }
 

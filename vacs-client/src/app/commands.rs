@@ -1,4 +1,5 @@
 use crate::app::state::AppState;
+use crate::app::state::frontend::{FrontendErrorEmitter, FrontendStateHandle};
 use crate::app::{
     AppFolder, ClientConfig, ClockMode, CplMode, FrontendCallConfig, FrontendClientPageSettings,
     PersistedClientConfig, UpdateInfo, get_update, open_app_folder, open_fatal_error_dialog,
@@ -82,10 +83,10 @@ pub async fn app_frontend_ready(
         app.exit(1);
     };
 
-    Ok(app
-        .state::<AudioManagerHandle>()
-        .write()
-        .take_pending_errors())
+    let frontend_state = app.state::<FrontendStateHandle>();
+    frontend_state.set_ready();
+
+    Ok(frontend_state.take_pending_errors())
 }
 
 // Async keeps the body off the webview's event loop, and the blocking pool keeps the directory
@@ -487,14 +488,10 @@ pub async fn app_load_test_profile(
         }
         Err(err) => {
             log::warn!("Failed to load test profile: {err}");
-            app.emit(
-                "error",
-                FrontendError::new(
-                    "Profile error",
-                    format!("Failed to load test profile: {err}"),
-                ),
-            )
-            .ok();
+            app.emit_frontend_error(FrontendError::new(
+                "Profile error",
+                format!("Failed to load test profile: {err}"),
+            ));
         }
     };
 
@@ -524,14 +521,10 @@ pub async fn app_load_test_profile(
                             }
                             Err(err) => {
                                 log::warn!("Failed to reload test profile: {err}");
-                                app.emit(
-                                    "error",
-                                    FrontendError::new(
-                                        "Profile error",
-                                        format!("Failed to reload test profile: {err}"),
-                                    ),
-                                )
-                                .ok();
+                                app.emit_frontend_error(FrontendError::new(
+                                    "Profile error",
+                                    format!("Failed to reload test profile: {err}"),
+                                ));
                             }
                         }
                     }

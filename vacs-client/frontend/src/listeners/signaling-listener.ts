@@ -80,12 +80,12 @@ export function setupSignalingListeners() {
             }),
             listen<ClientId>("signaling:client-not-found", event => {
                 removeClient(event.payload);
-                openErrorOverlay(
-                    "Client not found",
-                    `Server cannot find a client with CID ${event.payload}`,
-                    false,
-                    5000,
-                );
+                openErrorOverlay({
+                    title: "Client not found",
+                    detail: `Server cannot find a client with CID ${event.payload}`,
+                    isNonCritical: false,
+                    timeoutMs: 5000,
+                });
             }),
             listen<Call>("signaling:call-invitation", event => {
                 addIncomingCall(event.payload);

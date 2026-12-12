@@ -10,12 +10,7 @@ export function setupErrorListeners() {
     const init = () => {
         unlistenFns.push(
             listen<Error>("error", event => {
-                openErrorOverlay(
-                    event.payload.title,
-                    event.payload.detail,
-                    event.payload.isNonCritical,
-                    event.payload.timeoutMs,
-                );
+                openErrorOverlay(event.payload);
             }),
         );
     };

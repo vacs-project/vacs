@@ -1,3 +1,4 @@
+use crate::app::state::frontend::FrontendErrorEmitter;
 use crate::app::state::signaling::AppStateSignalingExt;
 use crate::app::state::webrtc::AppStateWebrtcExt;
 use crate::app::state::{AppState, AppStateInner};
@@ -70,7 +71,6 @@ pub struct AudioManager {
     level_meter_users: usize,
     // Decoded once, so stream rebuilds (device switches, recovery) never touch the disk.
     ring_clips: RingClipMap,
-    pending_errors: Vec<FrontendError>,
 }
 
 pub type AudioManagerHandle = Arc<RwLock<AudioManager>>;
@@ -95,8 +95,6 @@ impl AudioManager {
             }
         }
 
-        let mut pending_errors = Vec::new();
-
         let (output, output_source_ids, is_fallback) = Self::create_playback_stream(
             &*backend,
             app.clone(),
@@ -110,13 +108,13 @@ impl AudioManager {
             PlaybackDeviceType::Output,
         )?;
         if is_fallback {
-            pending_errors.push(device_fallback_error(PlaybackDeviceType::Output));
+            app.emit_frontend_error(device_fallback_error(PlaybackDeviceType::Output));
         }
 
         let (speaker, speaker_source_ids) = if audio_config.speaker_enabled {
             match Self::create_playback_stream(
                 &*backend,
-                app,
+                app.clone(),
                 (
                     audio_config.speaker_device_id.as_deref(),
                     audio_config.speaker_device_name.as_deref(),
@@ -128,7 +126,7 @@ impl AudioManager {
             ) {
                 Ok((speaker, speaker_source_ids, is_fallback)) => {
                     if is_fallback {
-                        pending_errors.push(device_fallback_error(PlaybackDeviceType::Speaker));
+                        app.emit_frontend_error(device_fallback_error(PlaybackDeviceType::Speaker));
                     }
                     (Some(speaker), speaker_source_ids)
                 }
@@ -136,7 +134,7 @@ impl AudioManager {
                     log::warn!(
                         "Failed to start speaker device, disabling it for this session: {err:?}"
                     );
-                    pending_errors.push(speaker_disabled_error());
+                    app.emit_frontend_error(speaker_disabled_error());
                     (None, HashMap::new())
                 }
             }
@@ -154,12 +152,7 @@ impl AudioManager {
             call_output_source_ids: HashSet::new(),
             level_meter_users: 0,
             ring_clips,
-            pending_errors,
         })
-    }
-
-    pub fn take_pending_errors(&mut self) -> Vec<FrontendError> {
-        std::mem::take(&mut self.pending_errors)
     }
 
     /// Runs without the speaker stream until a speaker device is selected again or the app
@@ -220,8 +213,7 @@ impl AudioManager {
             device_type,
         )?;
         if is_fallback {
-            app.emit::<FrontendError>("error", device_fallback_error(device_type))
-                .ok();
+            app.emit_frontend_error(device_fallback_error(device_type));
         }
 
         match device_type {
@@ -278,9 +270,9 @@ impl AudioManager {
             },
         )?;
         if is_fallback {
-            app.emit::<FrontendError>("error", FrontendError::from(Error::AudioDevice(Box::from(AudioError::Other(
+            app.emit_frontend_error(FrontendError::from(Error::AudioDevice(Box::from(AudioError::Other(
                 anyhow::anyhow!("Selected audio input device is not available, falling back to next best option. End your call to check your audio settings.")
-            )))).non_critical()).ok();
+            )))).non_critical());
         }
 
         let app_clone = app.clone();
@@ -299,8 +291,7 @@ impl AudioManager {
                 .discard_input_device();
             end_call_on_stream_failure(&app, &mut state, "capture").await;
 
-            app.emit::<FrontendError>("error", Error::from(err).into())
-                .ok();
+            app.emit_frontend_error(Error::from(err).into());
         });
 
         app_clone
@@ -349,8 +340,7 @@ impl AudioManager {
             start_meter,
         )?;
         if is_fallback {
-            app.emit::<FrontendError>("error", device_fallback_error("input"))
-                .ok();
+            app.emit_frontend_error(device_fallback_error("input"));
         }
         let restarted_at = start.restarted_at();
 
@@ -374,9 +364,9 @@ impl AudioManager {
                     .detach_input_device();
                 app.emit("audio:stop-input-level-meter", Value::Null).ok();
 
-                app.emit::<FrontendError>("error", Error::AudioDevice(Box::from(AudioError::Other(
+                app.emit_frontend_error( Error::AudioDevice(Box::from(AudioError::Other(
                     anyhow::anyhow!("Audio input level meter failed to start irrecoverably, check your audio settings and reopen the settings page.")
-                ))).into()).ok();
+                ))).into());
             };
 
             if in_restart_cooldown {
@@ -914,13 +904,12 @@ async fn handle_playback_stream_error(
     let give_up = |app: &AppHandle| {
         if device_type == PlaybackDeviceType::Speaker {
             app.state::<AudioManagerHandle>().write().disable_speaker();
-            app.emit::<FrontendError>("error", speaker_disabled_error())
-                .ok();
+            app.emit_frontend_error(speaker_disabled_error());
             return;
         }
-        app.emit::<FrontendError>("error", Error::AudioDevice(Box::from(AudioError::Other(
+        app.emit_frontend_error( Error::AudioDevice(Box::from(AudioError::Other(
             anyhow::anyhow!("Audio {device_type} device failed to start irrecoverably, check your audio settings and restart the application.")
-        ))).into()).ok();
+        ))).into());
     };
 
     if in_restart_cooldown {

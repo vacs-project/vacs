@@ -17,6 +17,8 @@ mod utils;
 use crate::app::PersistedClientConfig;
 use crate::app::open_fatal_error_dialog;
 use crate::app::state::audio::AppStateAudioExt;
+use crate::app::state::frontend::FrontendState;
+use crate::app::state::frontend::FrontendStateHandle;
 use crate::app::state::http::HttpState;
 use crate::app::state::keybinds::AppStateKeybindsExt;
 use crate::app::state::playback::AppStatePlaybackExt;
@@ -85,6 +87,8 @@ pub fn run() {
             }
 
             async fn setup(app: &mut App) -> Result<(), StartupError> {
+                app.manage::<FrontendStateHandle>(FrontendState::new(app.handle().clone()));
+
                 #[cfg(not(any(target_os = "macos", feature = "e2e")))]
                 {
                     use anyhow::Context;

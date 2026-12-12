@@ -1,4 +1,5 @@
 use crate::app::state::calls::Call;
+use crate::app::state::frontend::FrontendErrorEmitter;
 use crate::app::state::http::HttpState;
 use crate::app::state::webrtc::{AppStateWebrtcExt, UnansweredCallGuard, refresh_ice_config};
 use crate::app::state::{AppState, AppStateInner, sealed};
@@ -700,8 +701,7 @@ impl AppStateInner {
                         state.connection_state = ConnectionState::Connecting;
                         app.emit("signaling:reconnecting", Value::Null).ok();
                     } else {
-                        app.emit::<FrontendError>("error", Error::from(error).into())
-                            .ok();
+                        app.emit_frontend_error(Error::from(error).into());
                     }
                 } else {
                     // Non-fatal, e.g. a skipped undecodable server message.
@@ -1471,36 +1471,26 @@ impl AppStateInner {
                 ErrorReason::MalformedMessage => {
                     log::warn!("Received malformed error message from signaling server");
 
-                    app.emit::<FrontendError>(
-                        "error",
+                    app.emit_frontend_error(
                         FrontendError::from(Error::from(SignalingRuntimeError::ServerError(
                             reason,
                         )))
                         .timeout(5000),
-                    )
-                    .ok();
+                    );
                 }
                 ErrorReason::Internal(ref msg) => {
                     log::warn!("Received internal error message from signaling server: {msg}");
 
-                    app.emit::<FrontendError>(
-                        "error",
-                        FrontendError::from(Error::from(SignalingRuntimeError::ServerError(
-                            reason,
-                        ))),
-                    )
-                    .ok();
+                    app.emit_frontend_error(FrontendError::from(Error::from(
+                        SignalingRuntimeError::ServerError(reason),
+                    )));
                 }
                 ErrorReason::UnexpectedMessage(ref msg) => {
                     log::warn!("Received unexpected message error from signaling server: {msg}");
 
-                    app.emit::<FrontendError>(
-                        "error",
-                        FrontendError::from(Error::from(SignalingRuntimeError::ServerError(
-                            reason,
-                        ))),
-                    )
-                    .ok();
+                    app.emit_frontend_error(FrontendError::from(Error::from(
+                        SignalingRuntimeError::ServerError(reason),
+                    )));
                 }
                 ErrorReason::RateLimited {
                     targets,
@@ -1539,13 +1529,9 @@ impl AppStateInner {
                         state.stop_ringback_if_no_invited_targets(call_id);
                     }
 
-                    app.emit::<FrontendError>(
-                        "error",
-                        FrontendError::from(Error::from(SignalingRuntimeError::RateLimited(
-                            retry_after_secs.into(),
-                        ))),
-                    )
-                    .ok();
+                    app.emit_frontend_error(FrontendError::from(Error::from(
+                        SignalingRuntimeError::RateLimited(retry_after_secs.into()),
+                    )));
                 }
                 ErrorReason::PeerConnection => {
                     let client_id = client_id.unwrap_or_default();
@@ -1553,13 +1539,9 @@ impl AppStateInner {
                         "Received peer connection error from signaling server with peer {client_id}"
                     );
 
-                    app.emit::<FrontendError>(
-                        "error",
-                        FrontendError::from(Error::from(SignalingRuntimeError::ServerError(
-                            ErrorReason::PeerConnection,
-                        ))),
-                    )
-                    .ok();
+                    app.emit_frontend_error(FrontendError::from(Error::from(
+                        SignalingRuntimeError::ServerError(ErrorReason::PeerConnection),
+                    )));
                 }
                 ErrorReason::ClientNotFound => {
                     let client_id = client_id.unwrap_or_default();
@@ -1572,14 +1554,12 @@ impl AppStateInner {
                 ErrorReason::Unknown(_) => {
                     log::warn!("Received unknown error reason from signaling server: {reason:?}");
 
-                    app.emit::<FrontendError>(
-                        "error",
+                    app.emit_frontend_error(
                         FrontendError::from(Error::from(SignalingRuntimeError::ServerError(
                             reason,
                         )))
                         .timeout(5000),
-                    )
-                    .ok();
+                    );
                 }
             },
             ServerMessage::Disconnected(_)
