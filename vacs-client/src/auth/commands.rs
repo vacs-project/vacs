@@ -7,6 +7,7 @@ use anyhow::Context;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 use vacs_signaling::protocol::http::auth::{InitVatsimLogin, UserInfo};
+use vacs_signaling::protocol::vatsim::ClientId;
 
 /// Programmatically completes the full OAuth login flow without opening a
 /// browser or requiring deep-link support.
@@ -79,7 +80,7 @@ pub async fn auth_open_oauth_url(http_state: State<'_, HttpState>) -> Result<(),
 pub async fn auth_check_session(
     app: AppHandle,
     http_state: State<'_, HttpState>,
-) -> Result<(), Error> {
+) -> Result<Option<ClientId>, Error> {
     log::debug!("Fetching user info");
     let response = http_state
         .http_get::<UserInfo>(BackendEndpoint::UserInfo, None)
@@ -94,8 +95,8 @@ pub async fn auth_check_session(
                 .await
                 .set_client_id(Some(user_info.cid.clone()));
 
-            app.emit("auth:authenticated", user_info.cid).ok();
-            Ok(())
+            app.emit("auth:authenticated", user_info.cid.clone()).ok();
+            Ok(Some(user_info.cid))
         }
         Err(Error::Unauthorized) => {
             log::info!("Not authenticated");
@@ -103,7 +104,7 @@ pub async fn auth_check_session(
             app.state::<AppState>().lock().await.set_client_id(None);
 
             app.emit("auth:unauthenticated", Value::Null).ok();
-            Ok(())
+            Ok(None)
         }
         Err(err) => {
             log::info!("Not authenticated");
