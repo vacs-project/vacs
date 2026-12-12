@@ -2,8 +2,10 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/preact";
 import {TargetedWheelEvent} from "preact";
 import ScrollArea from "../../../src/components/ui/ScrollArea.tsx";
+import {useSettingsStore} from "../../../src/stores/settings-store.ts";
 
 afterEach(() => {
+    useSettingsStore.setState({scrollCueArrowsEnabled: true});
     cleanup();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
@@ -101,6 +103,15 @@ describe("ScrollArea", () => {
         const {scrollTo, visibleEdges} = renderArea();
 
         scrollTo({});
+
+        expect(visibleEdges()).toEqual([]);
+    });
+
+    it("renders no tabs when the arrows are disabled in the settings", () => {
+        useSettingsStore.setState({scrollCueArrowsEnabled: false});
+        const {scrollTo, visibleEdges} = renderArea();
+
+        scrollTo({scrollHeight: 440, scrollWidth: 600, scrollTop: 50, scrollLeft: 50});
 
         expect(visibleEdges()).toEqual([]);
     });

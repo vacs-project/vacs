@@ -2,6 +2,7 @@ import {clsx} from "clsx";
 import {ComponentChildren, CSSProperties, TargetedWheelEvent} from "preact";
 import {useEffect, useRef, useState} from "preact/hooks";
 import {invokeSafe} from "../../error.ts";
+import {useSettingsStore} from "../../stores/settings-store.ts";
 
 type Edge = "top" | "bottom" | "left" | "right";
 
@@ -128,6 +129,7 @@ function ScrollArea({className, style, reversed = false, onWheel, children}: Scr
     // Where a tab click is still scrolling to, so that the next click steps on from there.
     const pendingRef = useRef<{horizontal: boolean; target: number} | undefined>(undefined);
     const [overflow, setOverflow] = useState<Overflow>(NO_OVERFLOW);
+    const scrollCueArrowsEnabled = useSettingsStore(state => state.scrollCueArrowsEnabled);
 
     useEffect(() => {
         const element = scrollRef.current;
@@ -210,37 +212,38 @@ function ScrollArea({className, style, reversed = false, onWheel, children}: Scr
                     {children}
                 </div>
             </div>
-            {EDGES.map(edge => {
-                const arrow = ARROW[edge];
-                return (
-                    overflow[edge] && (
-                        <button
-                            key={edge}
-                            type="button"
-                            aria-label={`Scroll ${DIRECTION[edge]}`}
-                            data-overflow-edge={edge}
-                            className={clsx(
-                                "absolute z-[6] flex justify-center items-center bg-gray-700 border-gray-900 cursor-pointer transition-opacity duration-150",
-                                TAB[edge],
-                            )}
-                            style={
-                                edge === "top" || edge === "bottom"
-                                    ? {left: `${overflow.centerX}px`}
-                                    : undefined
-                            }
-                            onClick={() => scrollTowards(edge)}
-                        >
-                            <svg
-                                viewBox={arrow.viewBox}
-                                className={clsx("text-white", arrow.size)}
-                                fill="currentColor"
+            {scrollCueArrowsEnabled &&
+                EDGES.map(edge => {
+                    const arrow = ARROW[edge];
+                    return (
+                        overflow[edge] && (
+                            <button
+                                key={edge}
+                                type="button"
+                                aria-label={`Scroll ${DIRECTION[edge]}`}
+                                data-overflow-edge={edge}
+                                className={clsx(
+                                    "absolute z-[6] flex justify-center items-center bg-gray-700 border-gray-900 cursor-pointer transition-opacity duration-150",
+                                    TAB[edge],
+                                )}
+                                style={
+                                    edge === "top" || edge === "bottom"
+                                        ? {left: `${overflow.centerX}px`}
+                                        : undefined
+                                }
+                                onClick={() => scrollTowards(edge)}
                             >
-                                <path d={arrow.path} />
-                            </svg>
-                        </button>
-                    )
-                );
-            })}
+                                <svg
+                                    viewBox={arrow.viewBox}
+                                    className={clsx("text-white", arrow.size)}
+                                    fill="currentColor"
+                                >
+                                    <path d={arrow.path} />
+                                </svg>
+                            </button>
+                        )
+                    );
+                })}
         </div>
     );
 }

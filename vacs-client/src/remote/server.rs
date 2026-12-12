@@ -538,6 +538,15 @@ async fn dispatch_command(
             let app_state = app.state::<AppState>();
             dispatch(app_set_split_profile_width(app.clone(), app_state, profile_id, width).await)
         }
+        AppGetScrollCueArrowsEnabled => {
+            let app_state = app.state::<AppState>();
+            dispatch(app_get_scroll_cue_arrows_enabled(app_state).await)
+        }
+        AppSetScrollCueArrowsEnabled => {
+            let enabled = args!(args, "enabled");
+            let app_state = app.state::<AppState>();
+            dispatch(app_set_scroll_cue_arrows_enabled(app.clone(), app_state, enabled).await)
+        }
 
         AudioGetHosts => {
             let app_state = app.state::<AppState>();
