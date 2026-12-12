@@ -7,7 +7,25 @@
 #![cfg(feature = "mock-audio")]
 
 use vacs_audio::backend::mock::{MockBackend, MockBackendConfig, MockDeviceConfig};
-use vacs_audio::device::{AudioBackendExt, DeviceType};
+use vacs_audio::device::{AudioBackendExt, DeviceType, Fallback, StreamDevice};
+use vacs_audio::error::AudioError;
+
+fn select(
+    backend: &MockBackend,
+    device_type: DeviceType,
+    preferred_host: Option<&str>,
+    preferred_device_id: Option<&str>,
+    preferred_device_name: Option<&str>,
+) -> Result<(StreamDevice, bool), AudioError> {
+    backend.open(
+        device_type,
+        preferred_host,
+        preferred_device_id,
+        preferred_device_name,
+        Fallback::Never,
+        Ok,
+    )
+}
 
 fn two_input_backend() -> MockBackend {
     MockBackend::new(MockBackendConfig {
@@ -19,6 +37,8 @@ fn two_input_backend() -> MockBackend {
                 min_sample_rate: 44100,
                 max_sample_rate: 44100,
                 channels: 1,
+                fail_start: false,
+                no_stream_config: false,
             },
             MockDeviceConfig {
                 name: "Studio Condenser".to_string(),
@@ -26,6 +46,8 @@ fn two_input_backend() -> MockBackend {
                 min_sample_rate: 48000,
                 max_sample_rate: 48000,
                 channels: 1,
+                fail_start: false,
+                no_stream_config: false,
             },
         ],
         output_devices: vec![MockDeviceConfig {
@@ -34,6 +56,8 @@ fn two_input_backend() -> MockBackend {
             min_sample_rate: 48000,
             max_sample_rate: 48000,
             channels: 2,
+            fail_start: false,
+            no_stream_config: false,
         }],
     })
 }
@@ -46,9 +70,8 @@ fn picks_default_over_highest_score() {
     // because it avoids resampling.
     let backend = two_input_backend();
 
-    let (device, _) = backend
-        .open(DeviceType::Input, None, None, None)
-        .expect("open should succeed");
+    let (device, _) =
+        select(&backend, DeviceType::Input, None, None, None).expect("open should succeed");
 
     // The default device is the first one (USB Mic @ 44.1 kHz) but
     // pick_best_stream_config should still succeed. However, without a
@@ -74,6 +97,8 @@ fn picks_48khz_when_range_includes_target() {
             min_sample_rate: 16000,
             max_sample_rate: 96000,
             channels: 1,
+            fail_start: false,
+            no_stream_config: false,
         }],
         output_devices: vec![MockDeviceConfig {
             name: "Speaker".to_string(),
@@ -81,12 +106,13 @@ fn picks_48khz_when_range_includes_target() {
             min_sample_rate: 48000,
             max_sample_rate: 48000,
             channels: 2,
+            fail_start: false,
+            no_stream_config: false,
         }],
     });
 
-    let (device, _) = backend
-        .open(DeviceType::Input, None, None, None)
-        .expect("open should succeed");
+    let (device, _) =
+        select(&backend, DeviceType::Input, None, None, None).expect("open should succeed");
 
     assert_eq!(device.sample_rate(), 48000);
 }
@@ -97,8 +123,7 @@ fn picks_48khz_when_range_includes_target() {
 fn selects_device_by_id() {
     let backend = two_input_backend();
 
-    let (device, is_fallback) = backend
-        .open(DeviceType::Input, None, Some("studio-1"), None)
+    let (device, is_fallback) = select(&backend, DeviceType::Input, None, Some("studio-1"), None)
         .expect("open should succeed");
 
     assert_eq!(device.name(), "Studio Condenser");
@@ -109,9 +134,14 @@ fn selects_device_by_id() {
 fn selects_device_by_exact_name() {
     let backend = two_input_backend();
 
-    let (device, is_fallback) = backend
-        .open(DeviceType::Input, None, None, Some("Studio Condenser"))
-        .expect("open should succeed");
+    let (device, is_fallback) = select(
+        &backend,
+        DeviceType::Input,
+        None,
+        None,
+        Some("Studio Condenser"),
+    )
+    .expect("open should succeed");
 
     assert_eq!(device.name(), "Studio Condenser");
     assert!(!is_fallback);
@@ -121,9 +151,14 @@ fn selects_device_by_exact_name() {
 fn selects_device_by_case_insensitive_name() {
     let backend = two_input_backend();
 
-    let (device, is_fallback) = backend
-        .open(DeviceType::Input, None, None, Some("studio condenser"))
-        .expect("open should succeed");
+    let (device, is_fallback) = select(
+        &backend,
+        DeviceType::Input,
+        None,
+        None,
+        Some("studio condenser"),
+    )
+    .expect("open should succeed");
 
     assert_eq!(device.name(), "Studio Condenser");
     assert!(!is_fallback);
@@ -133,8 +168,7 @@ fn selects_device_by_case_insensitive_name() {
 fn selects_device_by_substring_name() {
     let backend = two_input_backend();
 
-    let (device, is_fallback) = backend
-        .open(DeviceType::Input, None, None, Some("Condenser"))
+    let (device, is_fallback) = select(&backend, DeviceType::Input, None, None, Some("Condenser"))
         .expect("open should succeed");
 
     assert_eq!(device.name(), "Studio Condenser");
@@ -146,14 +180,14 @@ fn id_takes_priority_over_name() {
     // When both ID and name are provided, the ID should win.
     let backend = two_input_backend();
 
-    let (device, is_fallback) = backend
-        .open(
-            DeviceType::Input,
-            None,
-            Some("usb-mic-0"),        // ID -> USB Mic
-            Some("Studio Condenser"), // Name -> Studio Condenser
-        )
-        .expect("open should succeed");
+    let (device, is_fallback) = select(
+        &backend,
+        DeviceType::Input,
+        None,
+        Some("usb-mic-0"),        // ID -> USB Mic
+        Some("Studio Condenser"), // Name -> Studio Condenser
+    )
+    .expect("open should succeed");
 
     assert_eq!(device.name(), "USB Mic");
     assert!(!is_fallback);
@@ -163,16 +197,58 @@ fn id_takes_priority_over_name() {
 fn falls_back_to_default_when_preferred_not_found() {
     let backend = two_input_backend();
 
-    let (device, is_fallback) = backend
-        .open(
-            DeviceType::Input,
-            None,
-            Some("nonexistent-id"),
-            Some("Nonexistent Device"),
-        )
-        .expect("open should succeed");
+    let (device, is_fallback) = select(
+        &backend,
+        DeviceType::Input,
+        None,
+        Some("nonexistent-id"),
+        Some("Nonexistent Device"),
+    )
+    .expect("open should succeed");
 
     // Should fall back to the default (first) device, and flag it as fallback.
+    assert_eq!(device.name(), "USB Mic");
+    assert!(is_fallback);
+}
+
+#[test]
+fn falls_back_to_default_when_preferred_has_no_stream_config() {
+    let backend = MockBackend::new(MockBackendConfig {
+        input_devices: vec![
+            MockDeviceConfig {
+                name: "USB Mic".to_string(),
+                id: "usb-mic-0".to_string(),
+                min_sample_rate: 44100,
+                max_sample_rate: 44100,
+                channels: 1,
+                fail_start: false,
+                no_stream_config: false,
+            },
+            MockDeviceConfig {
+                name: "Broken Mic".to_string(),
+                id: "broken-0".to_string(),
+                min_sample_rate: 48000,
+                max_sample_rate: 48000,
+                channels: 1,
+                fail_start: false,
+                no_stream_config: true,
+            },
+            MockDeviceConfig {
+                name: "Studio Condenser".to_string(),
+                id: "studio-1".to_string(),
+                min_sample_rate: 48000,
+                max_sample_rate: 48000,
+                channels: 1,
+                fail_start: false,
+                no_stream_config: false,
+            },
+        ],
+        ..MockBackendConfig::default()
+    });
+
+    let (device, is_fallback) = select(&backend, DeviceType::Input, None, Some("broken-0"), None)
+        .expect("open should succeed");
+
     assert_eq!(device.name(), "USB Mic");
     assert!(is_fallback);
 }
@@ -200,8 +276,7 @@ fn selects_host_by_name_case_insensitive() {
     let backend = two_input_backend();
 
     // "testhost" should match "TestHost"
-    let (device, _) = backend
-        .open(DeviceType::Output, Some("testhost"), None, None)
+    let (device, _) = select(&backend, DeviceType::Output, Some("testhost"), None, None)
         .expect("should match host case-insensitively");
 
     assert_eq!(device.name(), "Headphones");
@@ -237,6 +312,8 @@ fn output_defaults_to_first_device_regardless_of_channels() {
             min_sample_rate: 48000,
             max_sample_rate: 48000,
             channels: 1,
+            fail_start: false,
+            no_stream_config: false,
         }],
         output_devices: vec![
             MockDeviceConfig {
@@ -245,6 +322,8 @@ fn output_defaults_to_first_device_regardless_of_channels() {
                 min_sample_rate: 48000,
                 max_sample_rate: 48000,
                 channels: 1,
+                fail_start: false,
+                no_stream_config: false,
             },
             MockDeviceConfig {
                 name: "Stereo Speaker".to_string(),
@@ -252,19 +331,19 @@ fn output_defaults_to_first_device_regardless_of_channels() {
                 min_sample_rate: 48000,
                 max_sample_rate: 48000,
                 channels: 2,
+                fail_start: false,
+                no_stream_config: false,
             },
         ],
     });
 
     // Default is first device (Mono Speaker).
-    let (device, _) = backend.open(DeviceType::Output, None, None, None).unwrap();
+    let (device, _) = select(&backend, DeviceType::Output, None, None, None).unwrap();
     assert_eq!(device.name(), "Mono Speaker");
     assert_eq!(device.channels(), 1);
 
     // Explicitly selecting the stereo device works fine.
-    let (device, _) = backend
-        .open(DeviceType::Output, None, Some("stereo"), None)
-        .unwrap();
+    let (device, _) = select(&backend, DeviceType::Output, None, Some("stereo"), None).unwrap();
     assert_eq!(device.name(), "Stereo Speaker");
     assert_eq!(device.channels(), 2);
 }
@@ -282,16 +361,14 @@ fn open_fails_cleanly_without_devices() {
         output_devices: vec![],
     });
 
-    let output_err = backend
-        .open(DeviceType::Output, None, None, None)
+    let output_err = select(&backend, DeviceType::Output, None, None, None)
         .expect_err("open without output devices should fail");
     assert!(
         output_err.to_string().contains("No default output device"),
         "unexpected error: {output_err}"
     );
 
-    let input_err = backend
-        .open(DeviceType::Input, None, None, None)
+    let input_err = select(&backend, DeviceType::Input, None, None, None)
         .expect_err("open without input devices should fail");
     assert!(
         input_err.to_string().contains("No default input device"),

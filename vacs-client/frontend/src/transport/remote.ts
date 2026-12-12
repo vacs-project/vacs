@@ -59,15 +59,13 @@ class RemoteTransport {
                     pending.reject(new Error("WebSocket connection lost"));
                 }
                 this.pendingRequests.clear();
-                useErrorOverlayStore
-                    .getState()
-                    .open(
-                        DISCONNECT_ERROR_TITLE,
-                        "Disconnected from vacs, reconnecting...",
-                        false,
-                        undefined,
-                        false,
-                    );
+                useErrorOverlayStore.getState().open({
+                    title: DISCONNECT_ERROR_TITLE,
+                    detail: "Disconnected from vacs, reconnecting...",
+                    isNonCritical: false,
+                    timeoutMs: undefined,
+                    dismissable: false,
+                });
                 setTimeout(() => void this.connect(), RECONNECT_DELAY_MS);
             };
 

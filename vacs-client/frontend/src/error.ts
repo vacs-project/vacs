@@ -8,6 +8,7 @@ export type Error = {
     detail: string;
     isNonCritical: boolean;
     timeoutMs?: number;
+    dismissable?: boolean;
 };
 
 export type CallErrorOrigin =
@@ -41,10 +42,14 @@ export function openErrorOverlayFromUnknown(e: unknown) {
     const openErrorOverlay = useErrorOverlayStore.getState().open;
 
     if (isError(e)) {
-        openErrorOverlay(e.title, e.detail, e.isNonCritical, e.timeoutMs);
+        openErrorOverlay(e);
     } else {
         logError(JSON.stringify(e));
-        openErrorOverlay("Unexpected error", "An unknown error occurred", false);
+        openErrorOverlay({
+            title: "Unexpected error",
+            detail: "An unknown error occurred",
+            isNonCritical: false,
+        });
     }
 }
 
