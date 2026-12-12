@@ -3,6 +3,7 @@ import PlaybackSettings from "./PlaybackSettings.tsx";
 import SettingsSubPage from "./SettingsSubPage.tsx";
 import AudioHostSelector from "./AudioHostSelector.tsx";
 import CplModeSettings from "./CplModeSettings.tsx";
+import ScrollCueSettings from "./ScrollCueSettings.tsx";
 
 function AdvancedPage() {
     return (
@@ -24,6 +25,9 @@ function AdvancedPage() {
                 <PlaybackSettings />
             </div>
             <CplModeSettings />
+            <div className="w-full py-3 px-4 flex flex-col gap-3">
+                <ScrollCueSettings />
+            </div>
         </SettingsSubPage>
     );
 }

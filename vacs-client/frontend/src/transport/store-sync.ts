@@ -39,6 +39,7 @@ type SettingsSync = {
     playbackEnabled: boolean;
     transmitConfig: TransmitConfigWithLabels | undefined;
     radioConfig: RadioConfigWithLabels | undefined;
+    scrollCueArrowsEnabled: boolean;
 };
 
 type RadioSync = {
@@ -178,6 +179,7 @@ function applySync(payload: SyncPayload) {
                 playbackEnabled: payload.state.playbackEnabled,
                 transmitConfig: payload.state.transmitConfig,
                 radioConfig: payload.state.radioConfig,
+                scrollCueArrowsEnabled: payload.state.scrollCueArrowsEnabled,
             });
             break;
         }
@@ -300,6 +302,7 @@ function startSync(): () => void {
             playbackEnabled: s.playbackEnabled,
             transmitConfig: s.transmitConfig,
             radioConfig: s.radioConfig,
+            scrollCueArrowsEnabled: s.scrollCueArrowsEnabled,
         })),
     );
 
@@ -371,6 +374,7 @@ function broadcastAllStoreState() {
         playbackEnabled: settings.playbackEnabled,
         transmitConfig: settings.transmitConfig,
         radioConfig: settings.radioConfig,
+        scrollCueArrowsEnabled: settings.scrollCueArrowsEnabled,
     });
 
     const radio = useRadioStore.getState();
