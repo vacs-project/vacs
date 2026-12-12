@@ -236,6 +236,9 @@ pub struct ClientConfig {
     /// Width of the profile pane in split view, in pixels, per profile. Set by dragging the divider.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub split_profile_widths: HashMap<ProfileId, u16>,
+    /// Whether the clickable arrow tabs show on the edges of scrollable areas that have hidden content.
+    #[serde(default = "default_true")]
+    pub scroll_cue_arrows_enabled: bool,
 }
 
 /// Schema shapes of the window geometry types, which come from tauri without a schema.
@@ -298,6 +301,7 @@ impl Default for ClientConfig {
             cpl_mode: CplMode::default(),
             ignored_joysticks: Default::default(),
             split_profile_widths: Default::default(),
+            scroll_cue_arrows_enabled: true,
         }
     }
 }
@@ -575,6 +579,19 @@ impl From<ClientConfig> for PersistedClientConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scroll_cue_arrows_default_to_enabled_for_existing_configs() {
+        let mut value = toml::Value::try_from(ClientConfig::default()).unwrap();
+        value
+            .as_table_mut()
+            .unwrap()
+            .remove("scroll_cue_arrows_enabled");
+
+        let config: ClientConfig = value.try_into().unwrap();
+
+        assert!(config.scroll_cue_arrows_enabled);
+    }
 
     fn config_with_size(size_is_content: bool) -> ClientConfig {
         ClientConfig {

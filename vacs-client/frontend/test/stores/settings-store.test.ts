@@ -48,6 +48,7 @@ const RESPONSES: Record<string, unknown> = {
     keybinds_get_transmit_config: TRANSMIT_CONFIG,
     radio_get_config: RADIO_CONFIG,
     playback_get_enabled: true,
+    app_get_scroll_cue_arrows_enabled: false,
 };
 
 afterEach(() => {
@@ -57,6 +58,7 @@ afterEach(() => {
         transmitConfig: undefined,
         radioConfig: undefined,
         playbackEnabled: false,
+        scrollCueArrowsEnabled: true,
     });
     vi.clearAllMocks();
 });
@@ -79,6 +81,7 @@ describe("settings store", () => {
         });
         expect(state.radioConfig).toEqual({...RADIO_CONFIG, audioForVatsim: null});
         expect(state.playbackEnabled).toBe(true);
+        expect(state.scrollCueArrowsEnabled).toBe(false);
     });
 
     it("fetchSettings does not query the removed say again setting", async () => {

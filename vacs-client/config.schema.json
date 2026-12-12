@@ -439,6 +439,11 @@
             "serve_frontend": true
           }
         },
+        "scroll_cue_arrows_enabled": {
+          "description": "Whether the clickable arrow tabs show on the edges of scrollable areas that have hidden content.",
+          "type": "boolean",
+          "default": true
+        },
         "selected_client_page_config": {
           "description": "Name of the client page config selected on the Mission page.",
           "type": ["string", "null"]

@@ -747,3 +747,43 @@ pub async fn app_set_split_profile_width(
 
     Ok(())
 }
+
+#[tauri::command]
+#[vacs_macros::log_err]
+pub async fn app_get_scroll_cue_arrows_enabled(
+    app_state: State<'_, AppState>,
+) -> Result<bool, Error> {
+    Ok(app_state
+        .lock()
+        .await
+        .config
+        .client
+        .scroll_cue_arrows_enabled)
+}
+
+#[tauri::command]
+#[vacs_macros::log_err]
+pub async fn app_set_scroll_cue_arrows_enabled(
+    app: AppHandle,
+    app_state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<(), Error> {
+    let persisted_client_config = {
+        let mut state = app_state.lock().await;
+
+        if state.config.client.scroll_cue_arrows_enabled == enabled {
+            return Ok(());
+        }
+
+        state.config.client.scroll_cue_arrows_enabled = enabled;
+        PersistedClientConfig::from(state.config.client.clone())
+    };
+
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .expect("Cannot get config directory");
+    persisted_client_config.persist(&config_dir, CLIENT_SETTINGS_FILE_NAME)?;
+
+    Ok(())
+}
