@@ -157,7 +157,7 @@ async function rewind(
     edge: OverflowEdge,
     reversed = false,
 ): Promise<void> {
-    while (await overflowTab(pane(), edge).isEnabled()) {
+    while (await overflowTab(pane(), edge).isExisting()) {
         await clickTab(browser, pane, edge, reversed);
     }
 }
