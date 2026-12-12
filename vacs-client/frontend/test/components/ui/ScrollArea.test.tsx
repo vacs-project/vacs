@@ -85,7 +85,7 @@ function renderArea(reversed = false) {
     const tab = (edge: string) =>
         container.querySelector(`[data-overflow-edge="${edge}"]`) as HTMLElement;
     const visibleEdges = () =>
-        ["top", "bottom", "left", "right"].filter(edge => tab(edge).matches(":enabled"));
+        ["top", "bottom", "left", "right"].filter(edge => tab(edge) !== null);
     return {scroller, scrollTo, tab, visibleEdges, rerender};
 }
 
@@ -157,7 +157,7 @@ describe("ScrollArea", () => {
         setMetrics(first, {offsetLeft: 6, offsetWidth: 160});
         setMetrics(second, {offsetLeft: 174, offsetWidth: 160});
 
-        scrollTo({scrollHeight: 600});
+        scrollTo({scrollHeight: 600, scrollTop: 100});
 
         expect(tab("top").style.left).toBe("170px");
         expect(tab("bottom").style.left).toBe("170px");
@@ -170,7 +170,7 @@ describe("ScrollArea", () => {
             offsetWidth: 800,
         });
 
-        scrollTo({scrollHeight: 600, scrollWidth: 800, scrollLeft: 100});
+        scrollTo({scrollHeight: 600, scrollTop: 100, scrollWidth: 800, scrollLeft: 100});
 
         expect(tab("top").style.left).toBe("200px");
     });

@@ -544,8 +544,8 @@ export function overflowTab(
 }
 
 /**
- * Waits until the tab on an edge shows or hides. A hidden tab stays in the DOM
- * as a disabled button. Takes a getter so the pane is queried afresh on every
+ * Waits until the tab on an edge shows or hides. A hidden tab is removed from the DOM.
+ * Takes a getter so the pane is queried afresh on every
  * poll.
  */
 export async function waitForOverflowTab(
@@ -555,7 +555,7 @@ export async function waitForOverflowTab(
     shown: boolean,
     timeoutMsg: string,
 ): Promise<void> {
-    await browser.waitUntil(async () => (await overflowTab(pane(), edge).isEnabled()) === shown, {
+    await browser.waitUntil(async () => (await overflowTab(pane(), edge).isExisting()) === shown, {
         timeoutMsg,
     });
 }
@@ -574,7 +574,7 @@ export async function expectOverflowTabStays(
 ): Promise<void> {
     const start = Date.now();
     while (Date.now() - start < windowMs) {
-        if ((await overflowTab(pane(), edge).isEnabled()) !== shown) {
+        if ((await overflowTab(pane(), edge).isExisting()) !== shown) {
             throw new Error(`The ${edge} tab ${shown ? "disappeared" : "appeared"} ${what}`);
         }
         await new Promise(resolve => setTimeout(resolve, 100));

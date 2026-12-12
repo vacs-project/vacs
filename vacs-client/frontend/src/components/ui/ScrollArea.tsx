@@ -213,32 +213,32 @@ function ScrollArea({className, style, reversed = false, onWheel, children}: Scr
             {EDGES.map(edge => {
                 const arrow = ARROW[edge];
                 return (
-                    <button
-                        key={edge}
-                        type="button"
-                        aria-label={`Scroll ${DIRECTION[edge]}`}
-                        data-overflow-edge={edge}
-                        className={clsx(
-                            "absolute z-[6] flex justify-center items-center bg-gray-700 border-gray-900 cursor-pointer transition-opacity duration-150",
-                            "disabled:opacity-0 disabled:pointer-events-none",
-                            TAB[edge],
-                        )}
-                        style={
-                            edge === "top" || edge === "bottom"
-                                ? {left: `${overflow.centerX}px`}
-                                : undefined
-                        }
-                        disabled={!overflow[edge]}
-                        onClick={() => scrollTowards(edge)}
-                    >
-                        <svg
-                            viewBox={arrow.viewBox}
-                            className={clsx("text-white", arrow.size)}
-                            fill="currentColor"
+                    overflow[edge] && (
+                        <button
+                            key={edge}
+                            type="button"
+                            aria-label={`Scroll ${DIRECTION[edge]}`}
+                            data-overflow-edge={edge}
+                            className={clsx(
+                                "absolute z-[6] flex justify-center items-center bg-gray-700 border-gray-900 cursor-pointer transition-opacity duration-150",
+                                TAB[edge],
+                            )}
+                            style={
+                                edge === "top" || edge === "bottom"
+                                    ? {left: `${overflow.centerX}px`}
+                                    : undefined
+                            }
+                            onClick={() => scrollTowards(edge)}
                         >
-                            <path d={arrow.path} />
-                        </svg>
-                    </button>
+                            <svg
+                                viewBox={arrow.viewBox}
+                                className={clsx("text-white", arrow.size)}
+                                fill="currentColor"
+                            >
+                                <path d={arrow.path} />
+                            </svg>
+                        </button>
+                    )
                 );
             })}
         </div>
