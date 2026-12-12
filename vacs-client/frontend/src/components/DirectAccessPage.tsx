@@ -22,12 +22,12 @@ function DirectAccessPage({data}: DirectAccessPageProps) {
     const style: CSSProperties = {
         gridTemplateRows: `repeat(${data.rows}, 1fr)`,
         gap,
-        padding: gap,
+        paddingInline: gap,
     };
 
     return (
         <ScrollArea
-            className="w-min min-h-full grid grid-flow-col"
+            className="w-min min-h-full py-3 grid grid-flow-col"
             style={style}
             onWheel={e => scrollHorizontallyOnWheel(e.currentTarget, e)}
         >
