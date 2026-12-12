@@ -1,0 +1,26 @@
+# The default output device is listed with a valid stream config but fails to
+# start, like a Bluetooth headset stuck in a broken profile. Startup must fall
+# back to the working speaker instead of failing.
+host_name = "MockHost"
+
+[[input_devices]]
+name = "Mock Microphone"
+id = "mock-input-0"
+min_sample_rate = 48000
+max_sample_rate = 48000
+channels = 1
+
+[[output_devices]]
+name = "Broken Headset"
+id = "mock-output-broken"
+min_sample_rate = 44100
+max_sample_rate = 44100
+channels = 1
+fail_start = true
+
+[[output_devices]]
+name = "Mock Speaker"
+id = "mock-output-0"
+min_sample_rate = 48000
+max_sample_rate = 48000
+channels = 2

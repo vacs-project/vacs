@@ -30,7 +30,7 @@ const AUDIO_FOR_VATSIM: RadioConfigWithLabels = {
     trackAudio: null,
 };
 
-function getButton() {
+function getButton(): HTMLButtonElement {
     return screen.getByRole("button", {name: "Radio"}) as HTMLButtonElement;
 }
 

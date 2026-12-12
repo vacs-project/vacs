@@ -248,10 +248,11 @@ async fn run(
             Ok(meta) => {
                 let recorded = meta.clone();
                 let evicted = store.lock().commit(meta);
-                let _ = app.emit(
+                app.emit(
                     CLIPS_MODIFIED_EVENT,
                     ClipsModifiedEvent { recorded, evicted },
-                );
+                )
+                .ok();
             }
             Err((path, err)) => {
                 log::warn!("failed to finalize clip during shutdown: {err}");
@@ -324,10 +325,11 @@ fn apply_actions(
                     Ok(meta) => {
                         let recorded = meta.clone();
                         let evicted = store.lock().commit(meta);
-                        let _ = app.emit(
+                        app.emit(
                             CLIPS_MODIFIED_EVENT,
                             ClipsModifiedEvent { recorded, evicted },
-                        );
+                        )
+                        .ok();
                     }
                     Err((path, err)) => {
                         log::error!("failed to finalize clip: {err}");

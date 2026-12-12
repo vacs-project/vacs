@@ -1,5 +1,6 @@
 pub(crate) mod audio;
 pub(crate) mod calls;
+pub(crate) mod frontend;
 pub(crate) mod http;
 pub(crate) mod keybinds;
 pub(crate) mod playback;
