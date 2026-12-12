@@ -33,6 +33,8 @@ type Geometry = {
     /** Distance of every item from the edge the area starts at, in layout px. */
     insets: number[];
     gap: number;
+    /** Padding of the grid on the start edge, where an unscrolled item rests. */
+    padding: number;
 };
 
 /** The first key of a tab of the overflow fixture, keyed by the tab's key prefix. */
@@ -76,6 +78,13 @@ async function geometry(
                     return distance / scale;
                 }),
                 gap: parseFloat(horizontal ? style.columnGap : style.rowGap),
+                padding: parseFloat(
+                    horizontal
+                        ? style.paddingLeft
+                        : fromBottom
+                          ? style.paddingBottom
+                          : style.paddingTop,
+                ),
             };
         },
         await scrollAreaIn(pane()),
@@ -109,12 +118,14 @@ async function clickTab(
     return current;
 }
 
-/** An item sits one gap behind the start edge, which is how the unscrolled page looks. */
-function expectLinedUp({insets, gap, offset}: Geometry, what: string): void {
-    if (!insets.some(inset => Math.abs(inset - gap) <= 1.5)) {
-        const nearest = insets.reduce((a, b) => (Math.abs(a - gap) < Math.abs(b - gap) ? a : b));
+/** An item sits one padding behind the start edge, which is how the unscrolled page looks. */
+function expectLinedUp({insets, padding, offset}: Geometry, what: string): void {
+    if (!insets.some(inset => Math.abs(inset - padding) <= 1.5)) {
+        const nearest = insets.reduce((a, b) =>
+            Math.abs(a - padding) < Math.abs(b - padding) ? a : b,
+        );
         throw new Error(
-            `${what}: no item lines up at offset ${offset} (nearest inset ${nearest}, gap ${gap})`,
+            `${what}: no item lines up at offset ${offset} (nearest inset ${nearest}, padding ${padding})`,
         );
     }
 }
