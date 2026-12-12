@@ -4,10 +4,9 @@ import FunctionKeys from "./components/FunctionKeys.tsx";
 import CallQueue from "./components/CallQueue.tsx";
 import {useEffect} from "preact/hooks";
 import {invoke} from "./transport";
-import {setupAuthListeners} from "./listeners/auth-listener.ts";
+import {checkSession, setupAuthListeners} from "./listeners/auth-listener.ts";
 import telephone from "./assets/telephone.svg";
 import ErrorOverlay from "./components/overlays/ErrorOverlay.tsx";
-import {invokeSafe} from "./error.ts";
 import {setupErrorListeners} from "./listeners/error-listener.ts";
 import LinkButton from "./components/ui/LinkButton.tsx";
 import {setupSignalingListeners} from "./listeners/signaling-listener.ts";
@@ -57,7 +56,7 @@ function App() {
         cleanups.push(setupRadioListener());
         cleanups.push(setupPlaybackListener());
 
-        void invokeSafe("auth_check_session");
+        void checkSession();
 
         void fetchCapabilities();
         void fetchSettings();
