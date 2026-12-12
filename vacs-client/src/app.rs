@@ -40,9 +40,10 @@ pub fn handle_deep_link(app: AppHandle, url: String) {
         }
 
         if let Err(err) = crate::auth::handle_auth_callback(&app, &url).await {
+            use crate::app::state::frontend::FrontendErrorEmitter;
+
             app.emit("auth:error", serde_json::Value::Null).ok();
-            app.emit::<crate::error::FrontendError>("error", err.into())
-                .ok();
+            app.emit_frontend_error(err.into());
         }
     });
 }

@@ -23,11 +23,11 @@ function AddRadioStation() {
             setDisabled(true);
         } catch (e) {
             if (isError(e) && e.detail.includes("timeout")) {
-                openErrorOverlay(
-                    "Radio error",
-                    "Either TrackAudio is not connected or the station does not exist.",
-                    false,
-                );
+                openErrorOverlay({
+                    title: "Radio error",
+                    detail: "Either TrackAudio is not connected or the station does not exist.",
+                    isNonCritical: false,
+                });
             } else {
                 openErrorOverlayFromUnknown(e);
             }
