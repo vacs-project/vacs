@@ -35,6 +35,11 @@ pub async fn app_frontend_ready(
     #[cfg(target_os = "linux")]
     window.eval("document.body.classList.add('linux')").ok();
 
+    // A reloaded frontend always starts in the main window.
+    if let Err(err) = set_mini_mode_enabled(&app, &app_state, &window, false).await {
+        log::warn!("Failed to leave mini mode: {err}");
+    }
+
     let state = app_state.lock().await;
     if let Err(err) = state.config.client.restore_window_state(&app) {
         log::warn!("Failed to restore saved window state: {err}");
@@ -860,15 +865,35 @@ pub async fn app_set_mini_mode_enabled(
     window: WebviewWindow,
     enabled: bool,
 ) -> Result<(), Error> {
+    set_mini_mode_enabled(&app, &app_state, &window, enabled).await
+}
+
+async fn set_mini_mode_enabled(
+    app: &AppHandle,
+    app_state: &AppState,
+    window: &WebviewWindow,
+    enabled: bool,
+) -> Result<(), Error> {
     // TODO: DropGuard to cleanup already applied window mutations?
+
+    // mini_mode is committed only after the window changes, so a second call must wait for the
+    // first instead of returning early on the stale state.
+    static TRANSITION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _transition = TRANSITION.lock().await;
 
     // Window getters wait for the main thread, which the close handler blocks on the app lock, so
     // the window is changed on a snapshot without holding the lock.
-    let mut client_config = app_state.lock().await.config.client.clone();
+    let mut client_config = {
+        let state = app_state.lock().await;
+        if state.mini_mode == enabled {
+            return Ok(());
+        }
+        state.config.client.clone()
+    };
 
     if enabled {
         client_config
-            .update_window_state(&app)
+            .update_window_state(app)
             .context("Failed to update main window state")?;
     } else if !window.is_minimized().unwrap_or(false) {
         client_config.mini_mode.position = Some(window.position()?);
@@ -920,11 +945,11 @@ pub async fn app_set_mini_mode_enabled(
     if enabled {
         let size = client_config.mini_mode.layout.window_size();
         if let Some(mini_mode_position) = client_config.mini_mode.position {
-            ClientConfig::set_window_position(mini_mode_position, size, &app)
+            ClientConfig::set_window_position(mini_mode_position, size, app)
                 .context("Failed to set mini mode position")?;
         }
 
-        lock_mini_mode_window_size(&window, size)?;
+        lock_mini_mode_window_size(window, size)?;
     } else {
         window
             .set_min_size(None::<PhysicalSize<u32>>)
@@ -933,7 +958,7 @@ pub async fn app_set_mini_mode_enabled(
             .set_max_size(None::<PhysicalSize<u32>>)
             .context("Failed to clear mini mode max size")?;
         client_config
-            .restore_window_state(&app)
+            .restore_window_state(app)
             .context("Failed to restore main window state")?;
     }
 
