@@ -1,4 +1,5 @@
 import {clsx} from "clsx";
+import {TargetedMouseEvent} from "preact";
 
 export type Status = "green" | "yellow" | "red" | "gray" | "blue";
 
@@ -14,7 +15,9 @@ type StatusIndicatorProps = {
     status: Status;
     className?: string;
     title?: string;
-    onClick?: () => void;
+    onClick?: (e: TargetedMouseEvent<HTMLDivElement>) => void;
+    onMouseUp?: (e: TargetedMouseEvent<HTMLDivElement>) => void;
+    tauriDragRegion?: boolean;
 };
 
 function StatusIndicator(props: StatusIndicatorProps) {
@@ -27,6 +30,8 @@ function StatusIndicator(props: StatusIndicatorProps) {
             )}
             title={props.title}
             onClick={props.onClick}
+            onMouseUp={props.onMouseUp}
+            data-tauri-drag-region={props.tauriDragRegion === true}
         ></div>
     );
 }

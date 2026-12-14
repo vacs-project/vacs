@@ -173,6 +173,10 @@ pub struct ClientConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, schemars(with = "Option<schema::WindowPosition>"))]
     pub position: Option<PhysicalPosition<i32>>,
+    /// Window position in physical pixels. Written by vacs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, schemars(with = "Option<schema::WindowPosition>"))]
+    pub mini_mode_position: Option<PhysicalPosition<i32>>,
     /// Window size in physical pixels. Written by vacs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, schemars(with = "Option<schema::WindowSize>"))]
@@ -282,6 +286,7 @@ impl Default for ClientConfig {
             always_on_top: false,
             fullscreen: false,
             position: None,
+            mini_mode_position: None,
             size: None,
             size_is_content: false,
             release_channel: default_release_channel(),
@@ -402,39 +407,7 @@ impl ClientConfig {
         );
 
         if let Some(position) = self.position {
-            for m in window
-                .available_monitors()
-                .context("Failed to get available monitors")?
-            {
-                let PhysicalPosition { x, y } = *m.position();
-                let PhysicalSize { width, height } = *m.size();
-
-                let left = x;
-                let right = x + width as i32;
-                let top = y;
-                let bottom = y + height as i32;
-
-                let size = self.size.unwrap_or(Self::default_window_size(&window)?);
-
-                let intersects = [
-                    (position.x, position.y),
-                    (position.x + size.width as i32, position.y),
-                    (position.x, position.y + size.height as i32),
-                    (
-                        position.x + size.width as i32,
-                        position.y + size.height as i32,
-                    ),
-                ]
-                .into_iter()
-                .any(|(x, y)| x >= left && x < right && y >= top && y < bottom);
-
-                if intersects {
-                    window
-                        .set_position(position)
-                        .context("Failed to set main window position")?;
-                    break;
-                }
-            }
+            self.set_window_position(position, provider)?;
         }
 
         if let Some(mut size) = self.restorable_size(*Platform::get()) {
@@ -446,6 +419,53 @@ impl ClientConfig {
             window
                 .set_size(size)
                 .context("Failed to set main window size")?;
+        }
+
+        Ok(())
+    }
+
+    pub fn set_window_position<P>(
+        &self,
+        position: PhysicalPosition<i32>,
+        provider: &P,
+    ) -> Result<(), Error>
+    where
+        P: WindowProvider + ?Sized,
+    {
+        let window = provider.window()?;
+
+        for m in window
+            .available_monitors()
+            .context("Failed to get available monitors")?
+        {
+            let PhysicalPosition { x, y } = *m.position();
+            let PhysicalSize { width, height } = *m.size();
+
+            let left = x;
+            let right = x + width as i32;
+            let top = y;
+            let bottom = y + height as i32;
+
+            let size = self.size.unwrap_or(Self::default_window_size(&window)?);
+
+            let intersects = [
+                (position.x, position.y),
+                (position.x + size.width as i32, position.y),
+                (position.x, position.y + size.height as i32),
+                (
+                    position.x + size.width as i32,
+                    position.y + size.height as i32,
+                ),
+            ]
+            .into_iter()
+            .any(|(x, y)| x >= left && x < right && y >= top && y < bottom);
+
+            if intersects {
+                window
+                    .set_position(position)
+                    .context("Failed to set main window position")?;
+                break;
+            }
         }
 
         Ok(())

@@ -1,5 +1,6 @@
 use crate::app::state::AppState;
 use crate::app::state::frontend::{FrontendErrorEmitter, FrontendStateHandle};
+use crate::app::window::WindowProvider;
 use crate::app::{
     AppFolder, ClientConfig, ClockMode, CplMode, FrontendCallConfig, FrontendClientPageSettings,
     PersistedClientConfig, UpdateInfo, get_update, open_app_folder, open_fatal_error_dialog,
@@ -16,7 +17,7 @@ use notify_debouncer_full::{DebounceEventResult, new_debouncer};
 use serde::Deserialize;
 use std::path::PathBuf;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, PhysicalSize, State, WebviewWindow};
 use vacs_signaling::protocol::profile::ProfileId;
 use vacs_vatsim::coverage::profile::Profile;
 
@@ -774,6 +775,92 @@ pub async fn app_set_scroll_cue_arrows_enabled(
 
         state.config.client.scroll_cue_arrows_enabled = enabled;
         PersistedClientConfig::from(state.config.client.clone())
+    };
+
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .expect("Cannot get config directory");
+    persisted_client_config.persist(&config_dir, CLIENT_SETTINGS_FILE_NAME)?;
+
+    Ok(())
+}
+
+#[tauri::command]
+#[vacs_macros::log_err]
+pub async fn app_set_mini_mode_enabled(
+    app: AppHandle,
+    app_state: State<'_, AppState>,
+    window: WebviewWindow,
+    enabled: bool,
+) -> Result<(), Error> {
+    // TODO: DropGuard to cleanup already applied window mutations?
+
+    let persisted_client_config: PersistedClientConfig = {
+        let mut state = app_state.lock().await;
+
+        if enabled {
+            state
+                .config
+                .client
+                .update_window_state(&app)
+                .context("Failed to update main window state")?;
+        } else {
+            state.config.client.mini_mode_position = Some(window.position()?);
+        }
+
+        window
+            .set_resizable(!enabled)
+            .context("Failed to set window resizable")?;
+
+        window
+            .set_always_on_top(enabled || state.config.client.always_on_top)
+            .context("Failed to set always on top")?;
+
+        window
+            .set_background_color(Some(tauri::window::Color(
+                181,
+                187,
+                198,
+                if enabled { 0 } else { 255 },
+            )))
+            .context("Failed to set window background color")?;
+
+        window
+            .set_shadow(!enabled)
+            .context("Failed to set window shadow")?;
+
+        window
+            .set_title(if enabled { "vacs - mini mode" } else { "vacs" })
+            .context("Failed to set window title")?;
+
+        // set_decorations applies it changes asynchronously
+        // thus it must be the last change made to the webview window, BUT BEFORE updating size and position
+        window
+            .set_decorations(!enabled)
+            .context("Failed to set window decorations")?;
+
+        if enabled {
+            if let Some(minimode_position) = state.config.client.mini_mode_position {
+                state
+                    .config
+                    .client
+                    .set_window_position(minimode_position, &app)
+                    .context("Failed to set mini mode position")?;
+            }
+
+            window
+                .set_size(PhysicalSize::new(46, 46))
+                .context("Failed to set mini mode size")?;
+        } else {
+            state
+                .config
+                .client
+                .restore_window_state(&app)
+                .context("Failed to restore main window state")?;
+        }
+
+        state.config.client.clone().into()
     };
 
     let config_dir = app

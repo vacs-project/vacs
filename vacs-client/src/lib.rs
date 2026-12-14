@@ -191,6 +191,7 @@ pub fn run() {
             app::commands::app_set_clock_mode,
             app::commands::app_set_cpl_mode,
             app::commands::app_set_fullscreen,
+            app::commands::app_set_mini_mode_enabled,
             app::commands::app_set_scroll_cue_arrows_enabled,
             app::commands::app_set_selected_client_page_config,
             app::commands::app_set_split_profile_width,

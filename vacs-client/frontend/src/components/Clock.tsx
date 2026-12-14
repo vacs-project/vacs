@@ -1,9 +1,11 @@
 import {useEffect, useRef, useState} from "preact/hooks";
 import ConnectionStatusIndicator from "./ui/ConnectionStatusIndicator.tsx";
 import {useSettingsStore} from "../stores/settings-store.ts";
-import {invokeStrict} from "../error.ts";
+import {invokeSafe, invokeStrict} from "../error.ts";
 import {useAsyncDebounce} from "../hooks/debounce-hook.ts";
 import {ClockMode} from "../types/settings.ts";
+import {isTauri} from "../transport/types.ts";
+import {useMinimodeStore} from "../stores/minimode-store.ts";
 
 type TimeState = {
     hours: string;
@@ -91,7 +93,16 @@ function Clock() {
             </div>
             <div className="h-1/2 flex items-center justify-between">
                 <div className="h-full py-1.5 pl-0.5">
-                    <ConnectionStatusIndicator />
+                    <ConnectionStatusIndicator
+                        onClick={async () => {
+                            if (isTauri) {
+                                void invokeSafe("app_set_mini_mode_enabled", {enabled: true});
+                                document.body.style.backgroundColor = "transparent";
+                                document.getElementById("root")!.style.borderRadius = "0.5rem";
+                                useMinimodeStore.getState().setEnabled(enabled => !enabled);
+                            }
+                        }}
+                    />
                 </div>
                 <p className="font-bold leading-3 tracking-wider text-xl text-gray-500">
                     {mode === "Day" ? time.day : time.seconds}

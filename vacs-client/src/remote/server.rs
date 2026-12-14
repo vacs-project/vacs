@@ -955,6 +955,7 @@ async fn dispatch_command(
         | AppUpdate
         | AppSetAlwaysOnTop
         | AppSetFullscreen
+        | AppSetMiniModeEnabled
         | AppResetWindowSize
         | AppLoadExtraClientPageConfig
         | AuthOpenOauthUrl

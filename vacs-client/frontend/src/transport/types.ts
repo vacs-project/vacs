@@ -27,6 +27,7 @@ export type RemoteCommand =
     | "app_set_clock_mode"
     | "app_get_cpl_mode"
     | "app_set_cpl_mode"
+    | "app_set_mini_mode_enabled"
     | "app_set_split_profile_width"
     | "audio_get_devices"
     | "audio_get_hosts"

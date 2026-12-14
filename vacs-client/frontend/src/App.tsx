@@ -33,8 +33,12 @@ import {setupPlaybackListener} from "./listeners/playback-listener.ts";
 import Router from "./pages/Router.tsx";
 import PageTabs from "./components/PageTabs.tsx";
 import PageCycleButton from "./components/ui/PageCycleButton.tsx";
+import {useMinimodeStore} from "./stores/minimode-store.ts";
+import MiniMode from "./components/minimode/MiniMode.tsx";
 
 function App() {
+    const minimodeEnabled = useMinimodeStore(state => state.enabled);
+
     const connected = useConnectionStore(state => state.connectionState === "connected");
     const testing = useConnectionStore(state => state.connectionState === "test");
     const profileType = useProfileType();
@@ -70,7 +74,9 @@ function App() {
         };
     }, []);
 
-    return (
+    return minimodeEnabled ? (
+        <MiniMode />
+    ) : (
         <div className="h-full flex flex-col">
             <div className="w-full h-12 bg-gray-300 flex flex-row border-gray-700 border-b">
                 <Clock />

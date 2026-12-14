@@ -189,6 +189,7 @@ pub enum RemoteCommand {
     AppSetSplitProfileWidth,
     AppGetScrollCueArrowsEnabled,
     AppSetScrollCueArrowsEnabled,
+    AppSetMiniModeEnabled,
 
     AudioGetHosts,
     AudioSetHost,
@@ -271,6 +272,7 @@ impl RemoteCommand {
                 | Self::AppUpdate
                 | Self::AppSetAlwaysOnTop
                 | Self::AppSetFullscreen
+                | Self::AppSetMiniModeEnabled
                 | Self::AppResetWindowSize
                 | Self::AppLoadExtraClientPageConfig
                 | Self::AudioPickRingSound
