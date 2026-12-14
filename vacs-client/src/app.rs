@@ -695,6 +695,69 @@ mod tests {
         assert!(config.mini_mode.marquee_enabled);
     }
 
+    #[test]
+    fn mini_mode_layout_names_and_sizes() {
+        for (layout, name, size) in [
+            (
+                MiniModeLayout::IndicatorLeft,
+                "IndicatorLeft",
+                (328.0, 48.0),
+            ),
+            (
+                MiniModeLayout::IndicatorRight,
+                "IndicatorRight",
+                (328.0, 48.0),
+            ),
+            (MiniModeLayout::IndicatorOnly, "IndicatorOnly", (48.0, 48.0)),
+        ] {
+            assert_eq!(serde_json::to_value(layout).unwrap(), name);
+            assert_eq!(
+                layout.window_size(),
+                LogicalSize::new(size.0, size.1),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn frontend_mini_mode_config_omits_the_position() {
+        let config = MiniModeConfig {
+            layout: MiniModeLayout::IndicatorOnly,
+            marquee_enabled: false,
+            position: Some(PhysicalPosition::new(10, 20)),
+        };
+
+        let frontend = serde_json::to_value(FrontendMiniModeConfig::from(config)).unwrap();
+        assert_eq!(
+            frontend,
+            serde_json::json!({"layout": "IndicatorOnly", "marqueeEnabled": false})
+        );
+
+        let back: MiniModeConfig = serde_json::from_value::<FrontendMiniModeConfig>(frontend)
+            .unwrap()
+            .try_into()
+            .unwrap();
+        assert_eq!(back.position, None);
+    }
+
+    #[test]
+    fn mini_mode_position_round_trips_through_the_persisted_config() {
+        let mut client = ClientConfig::default();
+        let persisted = toml::to_string(&PersistedClientConfig::from(client.clone())).unwrap();
+        let value: toml::Value = toml::from_str(&persisted).unwrap();
+        assert!(value["client"]["mini_mode"].get("position").is_none());
+
+        client.mini_mode.position = Some(PhysicalPosition::new(-1920, 40));
+        let persisted = toml::to_string(&PersistedClientConfig::from(client)).unwrap();
+        let value: toml::Value = toml::from_str(&persisted).unwrap();
+        let client: ClientConfig = value["client"].clone().try_into().unwrap();
+
+        assert_eq!(
+            client.mini_mode.position,
+            Some(PhysicalPosition::new(-1920, 40))
+        );
+    }
+
     fn config_with_size(size_is_content: bool) -> ClientConfig {
         ClientConfig {
             size: Some(PhysicalSize::new(1090, 891)),
