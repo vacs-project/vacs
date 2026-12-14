@@ -74,6 +74,12 @@ function App() {
         };
     }, []);
 
+    useEffect(() => {
+        document.body.style.backgroundColor = miniModeEnabled ? "transparent" : "";
+        const root = document.getElementById("root");
+        if (root !== null) root.style.borderRadius = miniModeEnabled ? "0.5rem" : "";
+    }, [miniModeEnabled]);
+
     return miniModeEnabled ? (
         <MiniMode />
     ) : (

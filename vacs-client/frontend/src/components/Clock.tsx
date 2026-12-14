@@ -4,7 +4,7 @@ import {useSettingsStore} from "../stores/settings-store.ts";
 import {invokeSafe, invokeStrict} from "../error.ts";
 import {useAsyncDebounce} from "../hooks/debounce-hook.ts";
 import {ClockMode} from "../types/settings.ts";
-import {isTauri} from "../transport/types.ts";
+import {isTauri} from "../transport";
 import {useMiniModeStore} from "../stores/mini-mode-store.ts";
 
 type TimeState = {
@@ -73,6 +73,14 @@ function Clock() {
         } catch {}
     });
 
+    const handleIndicatorClick = (e: MouseEvent) => {
+        e.stopPropagation();
+        if (!isTauri || useMiniModeStore.getState().enabled) return;
+
+        void invokeSafe("app_set_mini_mode_enabled", {enabled: true});
+        useMiniModeStore.getState().setEnabled(true);
+    };
+
     const title =
         mode === "Realtime"
             ? "Updates every second. Click to switch to Relaxed."
@@ -93,17 +101,7 @@ function Clock() {
             </div>
             <div className="h-1/2 flex items-center justify-between">
                 <div className="h-full py-1.5 pl-0.5">
-                    <ConnectionStatusIndicator
-                        onClick={e => {
-                            e.stopPropagation();
-                            if (isTauri) {
-                                void invokeSafe("app_set_mini_mode_enabled", {enabled: true});
-                                document.body.style.backgroundColor = "transparent";
-                                document.getElementById("root")!.style.borderRadius = "0.5rem";
-                                useMiniModeStore.getState().setEnabled(enabled => !enabled);
-                            }
-                        }}
-                    />
+                    <ConnectionStatusIndicator onClick={handleIndicatorClick} />
                 </div>
                 <p className="font-bold leading-3 tracking-wider text-xl text-gray-500">
                     {mode === "Day" ? time.day : time.seconds}
