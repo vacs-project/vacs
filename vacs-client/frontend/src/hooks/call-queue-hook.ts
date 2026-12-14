@@ -7,11 +7,11 @@ import {useClientsStore} from "../stores/clients-store.ts";
 import {useSettingsStore} from "../stores/settings-store.ts";
 import {CallStateColors, getCallStateColors} from "../utils/call-state-colors.ts";
 import {useBlinkStore} from "../stores/blink-store.ts";
-import {callDisplayLabel, incomingCallLabel} from "../utils/call-label.ts";
+import {callDisplayLabel, CallLabel, incomingCallLabel} from "../utils/call-label.ts";
 
 /** Everything needed to render one button of the call queue, independent of its size or layout. */
 export type CallQueueButton = CallStateColors & {
-    label: string[];
+    label: CallLabel;
     onClick: () => Promise<void>;
 };
 

@@ -3,16 +3,26 @@ import {ClientId, PositionId, StationId} from "../types/generic.ts";
 import {DirectAccessKey} from "../types/profile.ts";
 import {ClientInfo, splitDisplayName} from "../types/client.ts";
 
-// Each returned element is meant to be displayed on its own line.
+/**
+ * What a call queue button shows for a call. Each element of `lines` is meant to be displayed on
+ * its own line. A `callsign` label was split from the full `callsign`.
+ */
+export type CallLabel =
+    | {kind: "conference"; lines: string[]}
+    | {kind: "station"; lines: string[]}
+    | {kind: "callsign"; lines: string[]; callsign: string};
 
+const CONFERENCE_LABEL: CallLabel = {kind: "conference", lines: ["CONF"]};
+
+/** The label of the current call, naming the other party, or the conference. */
 export function callDisplayLabel(
     call: CallDisplayCall,
     cid: ClientId | undefined,
     stationKeys: DirectAccessKey[],
     clients: ClientInfo[],
-): string[] {
+): CallLabel {
     if (otherPartyCount(call) >= 2) {
-        return ["CONF"];
+        return CONFERENCE_LABEL;
     }
 
     if (call.source.clientId === cid) {
@@ -34,13 +44,14 @@ export function callDisplayLabel(
     );
 }
 
+/** The label of an incoming call, naming the caller, or the conference it invites to. */
 export function incomingCallLabel(
     call: Call,
     stationKeys: DirectAccessKey[],
     clients: ClientInfo[],
-): string[] {
+): CallLabel {
     if (incomingOtherPartyCount(call) > 1) {
-        return ["CONF"];
+        return CONFERENCE_LABEL;
     }
 
     return callLabel(
@@ -52,17 +63,21 @@ export function incomingCallLabel(
     );
 }
 
+/**
+ * The label of a single party: the label of its station key if the profile has one, otherwise the
+ * station, position, display name or client id, split into callsign and facility type.
+ */
 export function callLabel(
     stationId: StationId | undefined,
     positionId: PositionId | undefined,
     clientId: ClientId | undefined,
     stationKeys: DirectAccessKey[],
     clients: ClientInfo[],
-): string[] {
+): CallLabel {
     if (stationId !== undefined) {
         const station = stationKeys.find(key => key.stationId === stationId);
         if (station !== undefined) {
-            return station.label;
+            return {kind: "station", lines: station.label};
         }
         return callsignLabel(stationId);
     } else if (positionId !== undefined) {
@@ -75,7 +90,11 @@ export function callLabel(
     );
 }
 
-function callsignLabel(name: string): string[] {
+function callsignLabel(name: string): CallLabel {
     const [stationName, stationType] = splitDisplayName(name);
-    return stationType !== "" ? [stationName, stationType] : [stationName];
+    return {
+        kind: "callsign",
+        lines: stationType !== "" ? [stationName, stationType] : [stationName],
+        callsign: name,
+    };
 }

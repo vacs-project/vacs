@@ -31,7 +31,7 @@ function MiniModeQueueButton({index}: {index: number}) {
             )}
         >
             <p className="w-full">
-                <MarqueeText enabled={marqueeEnabled}>{button.label.join(" ")}</MarqueeText>
+                <MarqueeText enabled={marqueeEnabled}>{button.label.lines.join(" ")}</MarqueeText>
             </p>
         </Button>
     );

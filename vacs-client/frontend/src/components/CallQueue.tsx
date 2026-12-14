@@ -5,6 +5,7 @@ import volumeMute from "../assets/volume-mute.svg";
 import {clsx} from "clsx";
 import ButtonLabel from "./ui/ButtonLabel.tsx";
 import {useAnswerKeyButtons, useCallDisplayButton} from "../hooks/call-queue-hook.ts";
+import {CallLabel} from "../utils/call-label.ts";
 
 function CallQueue() {
     const callDisplay = useCallStore(state => state.callDisplay);
@@ -41,7 +42,7 @@ function CallQueue() {
                             callDisplayButton.color === "gray" ? "p-1.5" : "p-[calc(0.375rem+1px)]",
                         )}
                     >
-                        <ButtonLabel label={callDisplayButton.label} />
+                        <CallQueueLabel label={callDisplayButton.label} />
                     </Button>
                 </div>
             ) : (
@@ -60,7 +61,7 @@ function CallQueue() {
                     )}
                     onClick={button.onClick}
                 >
-                    <ButtonLabel label={button.label} />
+                    <CallQueueLabel label={button.label} />
                 </Button>
             ))}
             {Array.from(Array(Math.max(5 - answerKeyButtons.length, 0)).keys()).map(idx => (
@@ -68,6 +69,24 @@ function CallQueue() {
             ))}
         </div>
     );
+}
+
+function CallQueueLabel({label}: {label: CallLabel}) {
+    switch (label.kind) {
+        case "conference":
+            return <>{label.lines.join(" ")}</>;
+        case "station":
+            return <ButtonLabel label={label.lines} />;
+        case "callsign":
+            return (
+                <>
+                    <p className="max-w-full truncate" title={label.callsign}>
+                        {label.lines[0]}
+                    </p>
+                    {label.lines.length > 1 && <p>{label.lines[1]}</p>}
+                </>
+            );
+    }
 }
 
 export default CallQueue;
