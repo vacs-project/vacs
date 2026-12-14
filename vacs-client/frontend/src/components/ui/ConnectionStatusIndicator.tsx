@@ -29,7 +29,6 @@ function ConnectionStatusIndicator(props: ConnectionStatusIndicatorProps) {
             className={props.className}
             onClick={props.onClick}
             onMouseUp={props.onMouseUp}
-            tauriDragRegion={props.tauriDragRegion}
         />
     );
 }

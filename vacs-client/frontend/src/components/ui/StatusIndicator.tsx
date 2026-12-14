@@ -17,7 +17,6 @@ type StatusIndicatorProps = {
     title?: string;
     onClick?: (e: TargetedMouseEvent<HTMLDivElement>) => void;
     onMouseUp?: (e: TargetedMouseEvent<HTMLDivElement>) => void;
-    tauriDragRegion?: boolean;
 };
 
 function StatusIndicator(props: StatusIndicatorProps) {
@@ -31,7 +30,6 @@ function StatusIndicator(props: StatusIndicatorProps) {
             title={props.title}
             onClick={props.onClick}
             onMouseUp={props.onMouseUp}
-            data-tauri-drag-region={props.tauriDragRegion === true}
         ></div>
     );
 }
