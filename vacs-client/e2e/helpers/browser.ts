@@ -885,10 +885,8 @@ type RingSoundLabel = "Ring" | "Priority ring";
 const ringSoundRow = (label: RingSoundLabel) => `//p[text()="${label}"]/following-sibling::div[1]`;
 
 /**
- * The mini mode layout: the only direct child of #root carrying the window
- * background color. App renders it next to the main tree, which stays mounted
- * but hidden, so selectors for the main UI keep matching (hidden) elements
- * while the mini mode is shown; scope mini mode lookups to this container.
+ * The mini mode layout: the direct child of #root carrying the window
+ * background color. App renders it in place of the main layout.
  */
 const MINI_MODE = '//div[@id="root"]/div[contains(@class, "bg-[#B5BBC6]")]';
 
@@ -989,4 +987,45 @@ export async function pressAndRelease(
         node.dispatchEvent(new MouseEvent("mousedown", {...init, buttons: 1}));
         node.dispatchEvent(new MouseEvent("mouseup", {...init, buttons: 0}));
     }, el);
+}
+
+/**
+ * Leaves the mini mode and enters it again as fast as a double click would:
+ * presses and releases the mini indicator, then clicks the main layout's
+ * indicator in the first animation frame it exists, all inside one script so
+ * no WebDriver round trip widens the gap. Returns whether the main indicator
+ * appeared within the timeout.
+ */
+export async function leaveAndReenterMiniMode(
+    browser: WebdriverIO.Browser,
+    timeoutMs: number = 5_000,
+): Promise<boolean> {
+    const mini = await miniModeIndicator(browser);
+    return browser.execute(
+        async (node: HTMLElement, mainSelector: string, timeout: number) => {
+            const init: MouseEventInit = {
+                bubbles: true,
+                cancelable: true,
+                button: 0,
+                screenX: 100,
+                screenY: 100,
+            };
+            node.dispatchEvent(new MouseEvent("mousedown", {...init, buttons: 1}));
+            node.dispatchEvent(new MouseEvent("mouseup", {...init, buttons: 0}));
+            const deadline = Date.now() + timeout;
+            while (Date.now() < deadline) {
+                const main = document.querySelector<HTMLElement>(mainSelector);
+                if (main !== null) {
+                    main.click();
+                    return true;
+                }
+                await new Promise(resolve => requestAnimationFrame(resolve));
+            }
+            return false;
+        },
+        mini,
+        // CSS twin of mainModeIndicator: the clock's indicator, never the mini one.
+        '[title*="Click to switch to"] [title="Toggle mini mode"]',
+        timeoutMs,
+    );
 }

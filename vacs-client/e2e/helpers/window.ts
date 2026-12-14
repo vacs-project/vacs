@@ -15,6 +15,7 @@ export type WindowState = {
     alwaysOnTop: boolean;
     decorated: boolean;
     fullscreen: boolean;
+    maximized: boolean;
     title: string;
     /** The viewport in CSS pixels, which shrinks with the webview zoom. */
     innerWidth: number;
@@ -26,16 +27,25 @@ export async function windowState(browser: WebdriverIO.Browser): Promise<WindowS
         const invoke = <T>(cmd: string) =>
             window.__TAURI_INTERNALS__.invoke<T>(`plugin:window|${cmd}`, {label: "main"});
         try {
-            const [scaleFactor, size, position, alwaysOnTop, decorated, fullscreen, title] =
-                await Promise.all([
-                    invoke<number>("scale_factor"),
-                    invoke<{width: number; height: number}>("inner_size"),
-                    invoke<{x: number; y: number}>("outer_position"),
-                    invoke<boolean>("is_always_on_top"),
-                    invoke<boolean>("is_decorated"),
-                    invoke<boolean>("is_fullscreen"),
-                    invoke<string>("title"),
-                ]);
+            const [
+                scaleFactor,
+                size,
+                position,
+                alwaysOnTop,
+                decorated,
+                fullscreen,
+                maximized,
+                title,
+            ] = await Promise.all([
+                invoke<number>("scale_factor"),
+                invoke<{width: number; height: number}>("inner_size"),
+                invoke<{x: number; y: number}>("outer_position"),
+                invoke<boolean>("is_always_on_top"),
+                invoke<boolean>("is_decorated"),
+                invoke<boolean>("is_fullscreen"),
+                invoke<boolean>("is_maximized"),
+                invoke<string>("title"),
+            ]);
             return {
                 ok: true as const,
                 state: {
@@ -47,6 +57,7 @@ export async function windowState(browser: WebdriverIO.Browser): Promise<WindowS
                     alwaysOnTop,
                     decorated,
                     fullscreen,
+                    maximized,
                     title,
                     innerWidth: window.innerWidth,
                     innerHeight: window.innerHeight,
@@ -76,8 +87,8 @@ export async function waitForWindowSize(
     what: string,
 ): Promise<WindowState> {
     let last: WindowState | undefined;
-    await browser.waitUntil(
-        async () => {
+    try {
+        await browser.waitUntil(async () => {
             last = await windowState(browser);
             return (
                 last.width === width &&
@@ -88,11 +99,13 @@ export async function waitForWindowSize(
                         last.decorated &&
                         last.innerHeight === height - MACOS_TITLEBAR_HEIGHT))
             );
-        },
-        {
-            timeoutMsg: `The window did not become ${width}x${height} ${what}: ${JSON.stringify(last)}`,
-        },
-    );
+        });
+    } catch {
+        // timeoutMsg is fixed before the first poll, so it cannot name the last state read.
+        throw new Error(
+            `The window did not become ${width}x${height} ${what}: ${JSON.stringify(last)}`,
+        );
+    }
     return last!;
 }
 

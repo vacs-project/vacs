@@ -4,10 +4,17 @@ import {
     readPersistedClientTable,
     restartApps,
 } from "../helpers/app-control.ts";
-import {loginAndConnect, resetMockState} from "../helpers/auth.ts";
+import {
+    authenticate,
+    loginAndConnect,
+    loginAndConnectAs,
+    resetMockState,
+    seedController,
+} from "../helpers/auth.ts";
 import {
     click,
     getClient,
+    leaveAndReenterMiniMode,
     mainModeIndicator,
     miniMode,
     miniModeButtons,
@@ -31,6 +38,9 @@ const APP_CID = "10000004";
 // Positionless raw clients, so every call label is the caller's CID.
 const CALLER_CID = "10000005";
 const SECOND_CALLER_CID = "10000006";
+// Has a datafeed controller, which the position select test turns ambiguous.
+const POSITIONED_CID = "10000001";
+const POSITION = "LOVV_E_CTR";
 
 type Layout = "IndicatorLeft" | "IndicatorRight" | "IndicatorOnly";
 const LAYOUT_SIZE: Record<Layout, [number, number]> = {
@@ -92,18 +102,20 @@ async function waitForPersisted(
     expected: Record<string, string | number>,
 ): Promise<Record<string, string>> {
     let entries: Record<string, string> | undefined;
-    await app.waitUntil(
-        async () => {
+    const matches = () =>
+        entries !== undefined &&
+        Object.entries(expected).every(([key, value]) => entries![key] === String(value));
+    try {
+        await app.waitUntil(async () => {
             entries = readPersistedClientTable(table);
-            return (
-                entries !== undefined &&
-                Object.entries(expected).every(([key, value]) => entries![key] === String(value))
-            );
-        },
-        {
-            timeoutMsg: `client.toml [${table}] did not become ${JSON.stringify(expected)}: ${JSON.stringify(entries)}`,
-        },
-    );
+            return matches();
+        });
+    } catch {
+        // timeoutMsg is fixed before the first poll, so it cannot name the last value read.
+        throw new Error(
+            `client.toml [${table}] did not become ${JSON.stringify(expected)}: ${JSON.stringify(entries)}`,
+        );
+    }
     return entries!;
 }
 
@@ -185,21 +197,23 @@ describe("Mini mode", function () {
         const before = await windowState(app);
 
         const mini = await enterMiniMode(app);
-        await app.waitUntil(
-            async () => {
-                const state = await windowState(app);
+        let state: WindowState | undefined;
+        try {
+            await app.waitUntil(async () => {
+                state = await windowState(app);
                 return (
                     state.title === "vacs - mini mode" &&
                     (state.alwaysOnTop || !ALWAYS_ON_TOP_OBSERVABLE) &&
                     !state.decorated
                 );
-            },
-            {
-                timeoutMsg: `The mini window is not titled, on top and undecorated: ${JSON.stringify(await windowState(app))}`,
-            },
-        );
-        if (await mainModeIndicator(app).isDisplayed()) {
-            throw new Error("The main layout is still displayed in mini mode");
+            });
+        } catch {
+            throw new Error(
+                `The mini window is not titled, on top and undecorated: ${JSON.stringify(state)}`,
+            );
+        }
+        if (await mainModeIndicator(app).isExisting()) {
+            throw new Error("The main layout is still rendered in mini mode");
         }
         if (mini.x !== before.x || mini.y !== before.y) {
             throw new Error(
@@ -360,6 +374,153 @@ describe("Mini mode", function () {
         await waitForPersisted(app, "client.size", physicalSize(zoomed));
     });
 
+    it("should come back as the main window after a reload in mini mode", async () => {
+        const app = getClient("clientA");
+        const before = await windowState(app);
+
+        await enterMiniMode(app);
+        await waitForPersisted(app, "client.size", physicalSize(before));
+        await moveWindow(app, MINI_POSITION.x, MINI_POSITION.y);
+        const scale = (await windowState(app)).scaleFactor;
+
+        await app.refresh();
+        // The driver's refresh returns before the page navigates, and a script
+        // run mid-navigation loses its result; element finds poll safely. The
+        // old document had no main layout.
+        await mainModeIndicator(app).waitForDisplayed({
+            timeoutMsg: "The main layout did not show after the reload",
+        });
+        await waitForWindowSize(app, before.width, before.height, "after the reload");
+        const after = await windowState(app);
+        if (
+            !after.decorated ||
+            after.title !== "vacs" ||
+            (ALWAYS_ON_TOP_OBSERVABLE && after.alwaysOnTop) ||
+            after.x !== before.x ||
+            after.y !== before.y
+        ) {
+            throw new Error(`The reload did not restore the main window: ${JSON.stringify(after)}`);
+        }
+        if (await miniMode(app).isExisting()) {
+            throw new Error("The mini mode layout is still rendered after the reload");
+        }
+        await waitForPersisted(app, "client.size", physicalSize(before));
+        await waitForPersisted(app, "client.mini_mode.position", {
+            x: Math.round(MINI_POSITION.x * scale),
+            y: Math.round(MINI_POSITION.y * scale),
+        });
+
+        await enterMiniMode(app);
+        const rect = await app.getWindowRect();
+        if (rect.x !== MINI_POSITION.x || rect.y !== MINI_POSITION.y) {
+            throw new Error(`Re-entering did not open at the mini position: ${rect.x},${rect.y}`);
+        }
+    });
+
+    it("should ignore a request to enter mini mode while already in it", async () => {
+        const app = getClient("clientA");
+        const before = await windowState(app);
+        const scale = before.scaleFactor;
+        const savedSize = physicalSize(before);
+        const savedPosition = {
+            x: Math.round(MINI_POSITION.x * scale),
+            y: Math.round(MINI_POSITION.y * scale),
+        };
+
+        await enterMiniMode(app);
+        await moveWindow(app, MINI_POSITION.x, MINI_POSITION.y);
+        await leaveMiniMode(app);
+        // GTK applies the restored size after the command returned; entering
+        // before that saves the mini size as the main size (see the race test).
+        await waitForWindowSize(app, before.width, before.height, "on leaving the mini mode");
+        await waitForPersisted(app, "client.mini_mode.position", savedPosition);
+        await enterMiniMode(app);
+
+        // Awaited: the command persists before it returns, so a write it should
+        // not have made is in the file by now.
+        await invokeCommand(app, "app_set_mini_mode_enabled", {enabled: true});
+        await waitForPersisted(app, "client.size", savedSize);
+        await waitForPersisted(app, "client.mini_mode.position", savedPosition);
+        const mini = await windowState(app);
+        if (mini.width !== 328 || mini.height !== 48 || mini.decorated) {
+            throw new Error(
+                `The repeated request changed the mini window: ${JSON.stringify(mini)}`,
+            );
+        }
+
+        await leaveMiniMode(app);
+        await waitForWindowSize(app, before.width, before.height, "on leaving the mini mode");
+    });
+
+    it("should keep the main size when mini mode is re-entered right after leaving", async () => {
+        const app = getClient("clientA");
+        const rect = await app.getWindowRect();
+        await app.setWindowRect(rect.x, rect.y, 900, 560);
+        await app.waitUntil(async () => (await windowState(app)).innerWidth !== 1000, {
+            timeoutMsg: "The window did not take the new main size",
+        });
+        const main = await windowState(app);
+
+        await enterMiniMode(app);
+        for (let cycle = 0; cycle < 10; cycle++) {
+            if (!(await leaveAndReenterMiniMode(app))) {
+                throw new Error(`Cycle ${cycle}: the main layout did not return`);
+            }
+            await miniMode(app).waitForDisplayed({
+                timeoutMsg: `Cycle ${cycle}: the mini mode did not come back`,
+            });
+            await waitForWindowSize(app, 328, 48, `on re-entering in cycle ${cycle}`);
+        }
+
+        await leaveMiniMode(app);
+        await waitForWindowSize(app, main.width, main.height, "after the last leave");
+        await waitForPersisted(app, "client.size", physicalSize(main));
+    });
+
+    it("should leave maximized for the mini window and return to it", async function () {
+        const app = getClient("clientA");
+        const windowed = await windowState(app);
+        // Saves the windowed size, so a maximized size written later shows.
+        await enterMiniMode(app);
+        await leaveMiniMode(app);
+        await waitForWindowSize(app, windowed.width, windowed.height, "on leaving the mini mode");
+        const persisted = await waitForPersisted(app, "client.size", physicalSize(windowed));
+
+        let maximized: WindowState | undefined;
+        try {
+            await app.maximizeWindow();
+            await app.waitUntil(
+                async () => {
+                    maximized = await windowState(app);
+                    return maximized.maximized && maximized.width > windowed.width;
+                },
+                {timeout: 5_000},
+            );
+        } catch {
+            // Bare Xvfb has no window manager to honor the maximize request.
+            console.warn(
+                `Skipping: the window did not maximize here (${JSON.stringify(maximized)})`,
+            );
+            this.skip();
+        }
+
+        await enterMiniMode(app);
+        if ((await windowState(app)).maximized) {
+            throw new Error("The mini window is still maximized");
+        }
+        await waitForPersisted(app, "client.size", persisted);
+
+        await leaveMiniMode(app);
+        await app.waitUntil(
+            async () => {
+                const state = await windowState(app);
+                return state.maximized && state.width === maximized!.width;
+            },
+            {timeoutMsg: "Leaving the mini mode did not return to maximized"},
+        );
+        await waitForPersisted(app, "client.size", persisted);
+    });
+
     it("should leave fullscreen for the mini window and return to it", async function () {
         const app = getClient("clientA");
         const windowed = await windowState(app);
@@ -461,6 +622,71 @@ describe("Mini mode", function () {
             throw new Error(
                 `Quitting in mini mode persisted mini position ${JSON.stringify(position)}, expected ${JSON.stringify(physical)}`,
             );
+        }
+    });
+});
+
+describe("Mini mode overlays", function () {
+    this.timeout(120_000);
+
+    beforeEach(async () => {
+        await resetMockState();
+        await restartApps();
+        clearPersistedClientSettings();
+        await fitWindowToScreen(getClient("clientA"));
+    });
+
+    it("should leave mini mode for the error overlay when another client takes over the session", async () => {
+        const app = getClient("clientA");
+        const other = getClient("clientB");
+        await loginAndConnect(app, APP_CID);
+        const before = await windowState(app);
+        await enterMiniMode(app);
+
+        // The second instance logs in with the same CID and terminates the
+        // first, which disconnects it with an error that opens the overlay.
+        await authenticate(other, APP_CID);
+        await click(other, other.$("button=Connect"));
+        await other.$("p=Already connected").waitForDisplayed();
+        await click(other, other.$("button=Yes"));
+
+        await app
+            .$("p*=terminated by another client")
+            .waitForDisplayed({timeoutMsg: "The error overlay did not show"});
+        await waitForWindowSize(app, before.width, before.height, "for the error overlay");
+        if (await miniMode(app).isExisting()) {
+            throw new Error("The mini mode layout is still rendered under the error overlay");
+        }
+    });
+
+    it("should leave mini mode for the position select when the position becomes ambiguous", async () => {
+        const app = getClient("clientA");
+        await loginAndConnectAs(app, POSITIONED_CID, POSITION);
+        const before = await windowState(app);
+        await enterMiniMode(app);
+
+        // The new callsign and frequency match LOWI_E_APP and LOWI_S_APP, so the
+        // server disconnects the client with both as candidates.
+        await seedController({
+            cid: Number(POSITIONED_CID),
+            name: `Mock Controller ${POSITIONED_CID}`,
+            callsign: "LOWI_APP",
+            frequency: "119.275",
+            facility: 5,
+            rating: 0,
+            server: "MOCK",
+            visual_range: 50,
+            text_atis: [],
+            last_updated: "1970-01-01T00:00:00.000000Z",
+            logon_time: "1970-01-01T00:00:00.000000Z",
+        });
+
+        await app
+            .$("p=Ambiguous position")
+            .waitForDisplayed({timeoutMsg: "The position select did not show"});
+        await waitForWindowSize(app, before.width, before.height, "for the position select");
+        if (await miniMode(app).isExisting()) {
+            throw new Error("The mini mode layout is still rendered under the position select");
         }
     });
 });
