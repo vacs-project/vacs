@@ -5,21 +5,24 @@ type ScreenPosition = {x: number; y: number};
 
 const PRIMARY_BUTTON = 0;
 const PRIMARY_BUTTON_MASK = 1;
+const DEAD_ZONE_PX = 3;
 
 function screenPositionOf(e: MouseEvent): ScreenPosition {
     return {x: e.screenX, y: e.screenY};
 }
 
 function hasMovedFrom(start: ScreenPosition, e: MouseEvent): boolean {
-    return start.x !== e.screenX || start.y !== e.screenY;
+    return (
+        Math.abs(e.screenX - start.x) > DEAD_ZONE_PX || Math.abs(e.screenY - start.y) > DEAD_ZONE_PX
+    );
 }
 
 /**
  * Lets the user drag the whole window by holding the primary mouse button on an element.
  *
- * The native window drag only starts once the mouse actually moves, so a press and release
- * without movement still counts as a click. Use `isClick` in child mouseup handlers to tell
- * the two apart.
+ * The native window drag only starts once the mouse moves more than a few pixels, so a press and
+ * release without that much movement still counts as a click. Use `isClick` in child mouseup
+ * handlers to tell the two apart.
  */
 export function useWindowDrag() {
     const pressStartRef = useRef<ScreenPosition | undefined>(undefined);
@@ -51,7 +54,7 @@ export function useWindowDrag() {
         isDraggingRef.current = false;
     }, []);
 
-    /** Whether the mouse was released where it was pressed, i.e. the user did not drag. */
+    /** Whether the mouse was released close to where it was pressed, i.e. the user did not drag. */
     const isClick = useCallback((e: MouseEvent): boolean => {
         const pressStart = pressStartRef.current;
         return pressStart === undefined || !hasMovedFrom(pressStart, e);
