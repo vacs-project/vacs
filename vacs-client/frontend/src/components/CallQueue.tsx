@@ -1,65 +1,20 @@
 import Button from "./ui/Button.tsx";
-import {canAcceptIncomingCall, someConnectionState, useCallStore} from "../stores/call-store.ts";
-import {invokeSafe, invokeStrict} from "../error.ts";
+import {someConnectionState, useCallStore} from "../stores/call-store.ts";
 import unplug from "../assets/unplug.svg";
 import volumeMute from "../assets/volume-mute.svg";
-import {Call, CallDisplayCall} from "../types/call.ts";
-import {useProfileStationKeys} from "../stores/profile-store.ts";
-import {useAuthStore} from "../stores/auth-store.ts";
 import {clsx} from "clsx";
 import ButtonLabel from "./ui/ButtonLabel.tsx";
-import {useClientsStore} from "../stores/clients-store.ts";
-import {useSettingsStore} from "../stores/settings-store.ts";
-import {getCallStateColors} from "../utils/call-state-colors.ts";
-import {useBlinkStore} from "../stores/blink-store.ts";
-import {callDisplayLabel, incomingCallLabel} from "../utils/call-label.ts";
+import {useAnswerKeyButtons, useCallDisplayButton} from "../hooks/call-queue-hook.ts";
 
 function CallQueue() {
-    const blink = useBlinkStore(state => state.blink);
     const callDisplay = useCallStore(state => state.callDisplay);
-    const incomingCalls = useCallStore(state => state.incomingCalls);
-    const {endCall, dismissRejectedCall, dismissErrorCall} = useCallStore(state => state.actions);
-    const stationKeys = useProfileStationKeys();
-    const cid = useAuthStore(state => state.cid);
-    const clients = useClientsStore(state => state.clients);
-    const enablePrio = useSettingsStore(state => state.callConfig.enablePriorityCalls);
-    const endActiveCallOnAccept = useSettingsStore(state => state.callConfig.endActiveCallOnAccept);
-
-    const handleCallDisplayClick = async (call: CallDisplayCall) => {
-        if (callDisplay?.type === "accepted" || callDisplay?.type === "outgoing") {
-            try {
-                await invokeStrict("signaling_end_call", {callId: call.callId});
-                endCall();
-            } catch {}
-        } else if (callDisplay?.type === "rejected") {
-            dismissRejectedCall();
-        } else if (callDisplay?.type === "error") {
-            dismissErrorCall();
-        }
-    };
-
-    const handleAnswerKeyClick = async (call: Call) => {
-        if (!canAcceptIncomingCall(callDisplay, endActiveCallOnAccept)) return;
-
-        await invokeSafe("signaling_accept_call", {callId: call.callId});
-    };
-
-    const cdPrio = enablePrio && callDisplay !== undefined && callDisplay.prioTargets.length > 0;
-
-    const {color: cdColor, highlight: cdHighlight} = getCallStateColors({
-        inCall: callDisplay?.type === "accepted",
-        isCalling: false,
-        beingCalled: callDisplay?.type === "outgoing",
-        isRejected: callDisplay?.type === "rejected",
-        isError: callDisplay?.type === "error",
-        prio: cdPrio,
-        blink,
-    });
+    const callDisplayButton = useCallDisplayButton();
+    const answerKeyButtons = useAnswerKeyButtons();
 
     return (
         <div className="flex flex-col-reverse gap-2.5 pt-3 pr-px overflow-y-auto [&>button]:shrink-0 scrollbar-none">
             {/*Call Display*/}
-            {callDisplay !== undefined ? (
+            {callDisplayButton !== undefined ? (
                 <div className="relative">
                     {someConnectionState(callDisplay, "disconnected") && (
                         <img
@@ -77,18 +32,16 @@ function CallQueue() {
                             />
                         )}
                     <Button
-                        color={cdColor}
-                        highlight={cdHighlight}
+                        color={callDisplayButton.color}
+                        highlight={callDisplayButton.highlight}
                         softDisabled={true}
-                        onClick={() => handleCallDisplayClick(callDisplay.call)}
+                        onClick={callDisplayButton.onClick}
                         className={clsx(
                             "h-16 text-sm [&_p]:leading-3.5",
-                            cdColor === "gray" ? "p-1.5" : "p-[calc(0.375rem+1px)]",
+                            callDisplayButton.color === "gray" ? "p-1.5" : "p-[calc(0.375rem+1px)]",
                         )}
                     >
-                        <ButtonLabel
-                            label={callDisplayLabel(callDisplay.call, cid, stationKeys, clients)}
-                        />
+                        <ButtonLabel label={callDisplayButton.label} />
                     </Button>
                 </div>
             ) : (
@@ -96,33 +49,21 @@ function CallQueue() {
             )}
 
             {/*Answer Keys*/}
-            {incomingCalls.map((call, idx) => {
-                const incomingPrio = call.prio && enablePrio;
-                const {color, highlight} = getCallStateColors({
-                    inCall: false,
-                    isCalling: true,
-                    beingCalled: false,
-                    isRejected: false,
-                    isError: false,
-                    prio: incomingPrio,
-                    blink,
-                });
-                return (
-                    <Button
-                        key={idx}
-                        color={color}
-                        highlight={highlight}
-                        className={clsx(
-                            "h-16 text-sm [&_p]:leading-3.5",
-                            color === "gray" ? "p-1.5" : "p-[calc(0.375rem+1px)]",
-                        )}
-                        onClick={() => handleAnswerKeyClick(call)}
-                    >
-                        <ButtonLabel label={incomingCallLabel(call, stationKeys, clients)} />
-                    </Button>
-                );
-            })}
-            {Array.from(Array(Math.max(5 - incomingCalls.length, 0)).keys()).map(idx => (
+            {answerKeyButtons.map((button, idx) => (
+                <Button
+                    key={idx}
+                    color={button.color}
+                    highlight={button.highlight}
+                    className={clsx(
+                        "h-16 text-sm [&_p]:leading-3.5",
+                        button.color === "gray" ? "p-1.5" : "p-[calc(0.375rem+1px)]",
+                    )}
+                    onClick={button.onClick}
+                >
+                    <ButtonLabel label={button.label} />
+                </Button>
+            ))}
+            {Array.from(Array(Math.max(5 - answerKeyButtons.length, 0)).keys()).map(idx => (
                 <div key={idx} className="w-full h-16 shrink-0 border rounded-md"></div>
             ))}
         </div>
