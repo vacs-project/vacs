@@ -15,7 +15,7 @@ runs:
         # libpipewire-0.3-0t64, but the bundle must not rely on that.
         sudo apt-get install -y --no-install-recommends \
           libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
-          libssl-dev libasound2-dev libgtk-3-dev libopus-dev \
+          libssl-dev libasound2-dev libgtk-3-dev \
           libpipewire-0.3-dev libspa-0.2-dev \
           libpipewire-0.3-modules libspa-0.2-modules \
           cmake patchelf
