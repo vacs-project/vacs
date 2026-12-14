@@ -839,6 +839,33 @@ pub async fn app_set_mini_mode_config(
     Ok(())
 }
 
+/// Waits until AppKit has taken the window out of fullscreen, for at most five seconds.
+///
+/// tao reports the window as windowed as soon as the exit is requested, but AppKit aborts the app
+/// when the style mask drops the fullscreen flag before the exit animation has begun.
+#[cfg(target_os = "macos")]
+async fn wait_for_fullscreen_exit(window: &WebviewWindow) {
+    use objc2_app_kit::{NSWindow, NSWindowStyleMask};
+
+    for _ in 0..250 {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let queued = window.with_webview(move |webview| {
+            // SAFETY: with_webview runs on the main thread while the window is alive.
+            let ns_window = unsafe { &*webview.ns_window().cast::<NSWindow>() };
+            let _ = tx.send(
+                ns_window
+                    .styleMask()
+                    .contains(NSWindowStyleMask::FullScreen),
+            );
+        });
+        if queued.is_err() || !matches!(rx.await, Ok(true)) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    log::warn!("Window did not leave fullscreen in time");
+}
+
 /// Fixes the window to `size`. The max size is cleared first, so a min size larger than the
 /// current max size is never set when switching to a larger mini mode layout.
 fn lock_mini_mode_window_size(window: &WebviewWindow, size: LogicalSize<f64>) -> Result<(), Error> {
@@ -883,18 +910,45 @@ async fn set_mini_mode_enabled(
 
     // Window getters wait for the main thread, which the close handler blocks on the app lock, so
     // the window is changed on a snapshot without holding the lock.
-    let mut client_config = {
+    let (mut client_config, mut maximized_before_mini_mode) = {
         let state = app_state.lock().await;
         if state.mini_mode == enabled {
             return Ok(());
         }
-        state.config.client.clone()
+        (
+            state.config.client.clone(),
+            state.maximized_before_mini_mode,
+        )
     };
 
     if enabled {
-        client_config
-            .update_window_state(app)
-            .context("Failed to update main window state")?;
+        maximized_before_mini_mode =
+            !client_config.fullscreen && window.is_maximized().unwrap_or(false);
+
+        if client_config.fullscreen {
+            // The normal window state was saved when entering fullscreen.
+            window
+                .set_fullscreen(false)
+                .context("Failed to disable fullscreen")?;
+
+            // GTK adds its client-side titlebar to a requested size only once the window has
+            // left fullscreen.
+            #[cfg(target_os = "linux")]
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+            #[cfg(target_os = "macos")]
+            wait_for_fullscreen_exit(window).await;
+        } else if maximized_before_mini_mode {
+            // The normal window state is kept from before maximizing.
+            window.unmaximize().context("Failed to unmaximize window")?;
+
+            #[cfg(target_os = "linux")]
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        } else {
+            client_config
+                .update_window_state(app)
+                .context("Failed to update main window state")?;
+        }
     } else if !window.is_minimized().unwrap_or(false) {
         client_config.mini_mode.position = Some(window.position()?);
     }
@@ -960,6 +1014,14 @@ async fn set_mini_mode_enabled(
         client_config
             .restore_window_state(app)
             .context("Failed to restore main window state")?;
+
+        if client_config.fullscreen {
+            window
+                .set_fullscreen(true)
+                .context("Failed to enable fullscreen")?;
+        } else if maximized_before_mini_mode {
+            window.maximize().context("Failed to maximize window")?;
+        }
     }
 
     let persisted_client_config: PersistedClientConfig = {
@@ -970,6 +1032,7 @@ async fn set_mini_mode_enabled(
         client.size_is_content = client_config.size_is_content;
         client.mini_mode.position = client_config.mini_mode.position;
         state.mini_mode = enabled;
+        state.maximized_before_mini_mode = maximized_before_mini_mode;
         state.config.client.clone().into()
     };
 
