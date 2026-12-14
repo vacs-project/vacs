@@ -852,7 +852,7 @@ pub async fn app_set_mini_mode_enabled(
                     .context("Failed to set mini mode position")?;
             }
 
-            let mini_size = PhysicalSize::new(46, 46);
+            let mini_size = PhysicalSize::new(48, 48);
             window
                 .set_min_size(Some(mini_size))
                 .context("Failed to set mini mode min size")?;

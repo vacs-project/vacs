@@ -9,7 +9,7 @@ function MiniMode() {
 
     return (
         <div
-            className="w-full h-full bg-[#c3c8ce] p-4"
+            className="w-full h-full bg-[#c3c8ce] flex justify-center items-center"
             style={{borderRadius: "inherit"}}
             data-tauri-drag-region
             onMouseDown={e => {
@@ -22,7 +22,7 @@ function MiniMode() {
             }}
         >
             <ConnectionStatusIndicator
-                className="scale-150 cursor-pointer"
+                className="scale-[160%] cursor-pointer"
                 tauriDragRegion={true}
                 onMouseUp={async e => {
                     if (e.button != 0) return;
