@@ -7,7 +7,6 @@
     "core:default",
     "core:window:allow-set-always-on-top",
     "core:window:allow-close",
-    "core:window:allow-set-resizable",
     "core:window:allow-start-dragging",
     "core:webview:allow-set-webview-zoom",
     "deep-link:default",
