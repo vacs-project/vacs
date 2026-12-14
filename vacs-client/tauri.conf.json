@@ -64,7 +64,6 @@
         "depends": [
           "libasound2",
           "libpulse0",
-          "libopus0",
           "libssl3",
           "desktop-file-utils",
           "shared-mime-info",
@@ -80,7 +79,6 @@
         "depends": [
           "alsa-lib",
           "pulseaudio-libs",
-          "opus",
           "openssl-libs",
           "desktop-file-utils",
           "shared-mime-info",
