@@ -149,12 +149,6 @@ jobs:
         if: matrix.platform == 'ubuntu-24.04'
         uses: $/.github/actions/install-linux-deps
 
-      - name: Install build dependencies (macOS, aarch64)
-        if: matrix.platform == 'macos-latest' && matrix.arch == 'aarch64'
-        run: |
-          brew update
-          brew install opus
-
       - name: Install build dependencies (Windows)
         if: matrix.platform == 'windows-latest'
         uses: $/.github/actions/install-windows-deps
