@@ -17,7 +17,7 @@ use notify_debouncer_full::{DebounceEventResult, new_debouncer};
 use serde::Deserialize;
 use std::path::PathBuf;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, PhysicalSize, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalSize, State, WebviewWindow};
 use vacs_signaling::protocol::profile::ProfileId;
 use vacs_vatsim::coverage::profile::Profile;
 
@@ -786,6 +786,9 @@ pub async fn app_set_scroll_cue_arrows_enabled(
     Ok(())
 }
 
+// Logical, since it fits the mini mode layout, which is laid out in CSS pixels at zoom 1.
+const MINI_MODE_SIZE: LogicalSize<f64> = LogicalSize::new(328.0, 48.0);
+
 #[tauri::command]
 #[vacs_macros::log_err]
 pub async fn app_set_mini_mode_enabled(
@@ -837,6 +840,15 @@ pub async fn app_set_mini_mode_enabled(
             .set_title(if enabled { "vacs - mini mode" } else { "vacs" })
             .context("Failed to set window title")?;
 
+        // The mini mode layout is sized for zoom 1, the main window keeps its persisted zoom level.
+        window
+            .set_zoom(if enabled {
+                1.0f64
+            } else {
+                state.config.client.zoom_level
+            })
+            .context("Failed to set window zoom")?;
+
         // set_decorations applies it changes asynchronously
         // thus it must be the last change made to the webview window, BUT BEFORE updating size and position
         window
@@ -845,22 +857,18 @@ pub async fn app_set_mini_mode_enabled(
 
         if enabled {
             if let Some(minimode_position) = state.config.client.mini_mode_position {
-                state
-                    .config
-                    .client
-                    .set_window_position(minimode_position, &app)
+                ClientConfig::set_window_position(minimode_position, MINI_MODE_SIZE, &app)
                     .context("Failed to set mini mode position")?;
             }
 
-            let mini_size = PhysicalSize::new(48, 48 * 10);
             window
-                .set_min_size(Some(mini_size))
+                .set_min_size(Some(MINI_MODE_SIZE))
                 .context("Failed to set mini mode min size")?;
             window
-                .set_max_size(Some(mini_size))
+                .set_max_size(Some(MINI_MODE_SIZE))
                 .context("Failed to set mini mode max size")?;
             window
-                .set_size(mini_size)
+                .set_size(MINI_MODE_SIZE)
                 .context("Failed to set mini mode size")?;
         } else {
             window

@@ -13,7 +13,7 @@ use anyhow::Context;
 use rfd::{MessageButtons, MessageDialogResult};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize};
+use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Size};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use url::Url;
 use vacs_macros::Frontend;
@@ -407,7 +407,8 @@ impl ClientConfig {
         );
 
         if let Some(position) = self.position {
-            self.set_window_position(position, provider)?;
+            let size = self.size.unwrap_or(Self::default_window_size(&window)?);
+            Self::set_window_position(position, size, provider)?;
         }
 
         if let Some(mut size) = self.restorable_size(*Platform::get()) {
@@ -424,15 +425,18 @@ impl ClientConfig {
         Ok(())
     }
 
+    /// Moves the window to `position`, unless a window of `size` placed there would not intersect
+    /// any connected monitor.
     pub fn set_window_position<P>(
-        &self,
         position: PhysicalPosition<i32>,
+        size: impl Into<Size>,
         provider: &P,
     ) -> Result<(), Error>
     where
         P: WindowProvider + ?Sized,
     {
         let window = provider.window()?;
+        let size = size.into();
 
         for m in window
             .available_monitors()
@@ -446,16 +450,13 @@ impl ClientConfig {
             let top = y;
             let bottom = y + height as i32;
 
-            let size = self.size.unwrap_or(Self::default_window_size(&window)?);
+            let size: PhysicalSize<i32> = size.to_physical(m.scale_factor());
 
             let intersects = [
                 (position.x, position.y),
-                (position.x + size.width as i32, position.y),
-                (position.x, position.y + size.height as i32),
-                (
-                    position.x + size.width as i32,
-                    position.y + size.height as i32,
-                ),
+                (position.x + size.width, position.y),
+                (position.x, position.y + size.height),
+                (position.x + size.width, position.y + size.height),
             ]
             .into_iter()
             .any(|(x, y)| x >= left && x < right && y >= top && y < bottom);
@@ -463,7 +464,7 @@ impl ClientConfig {
             if intersects {
                 window
                     .set_position(position)
-                    .context("Failed to set main window position")?;
+                    .context("Failed to set window position")?;
                 break;
             }
         }
