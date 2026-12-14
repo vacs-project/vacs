@@ -23,14 +23,16 @@ const SAY_AGAIN_STATUS: PlaybackStatus = {
     progress: 0.3,
 };
 
-function findRadioStateCallback() {
-    const call = listen.mock.calls.find(([event]) => event === "radio:state");
-    if (call === undefined) throw new Error("radio:state was never registered");
+function findCallback(name: string) {
+    const call = listen.mock.calls.find(([event]) => event === name);
+    if (call === undefined) throw new Error(`${name} was never registered`);
     return call[1];
 }
 
+const findRadioStateCallback = () => findCallback("radio:state");
+
 afterEach(() => {
-    useRadioStore.setState({radioState: undefined});
+    useRadioStore.setState({radioState: undefined, prio: false, implicitPrio: false});
     usePlaybackStore.setState({
         selected: 0,
         status: undefined,
@@ -72,6 +74,22 @@ describe("setupRadioListener", () => {
 
         expect(usePlaybackStore.getState().status).toEqual(SAY_AGAIN_STATUS);
         expect(useRadioStore.getState().radioState).toEqual({state: "Connected"});
+
+        teardown();
+    });
+
+    it("keeps the radio prio state from the backend", () => {
+        const teardown = setupRadioListener();
+
+        findCallback("audio:radio-prio")({payload: true});
+        findCallback("audio:implicit-radio-prio")({payload: true});
+
+        expect(useRadioStore.getState().prio).toBe(true);
+        expect(useRadioStore.getState().implicitPrio).toBe(true);
+
+        findCallback("audio:radio-prio")({payload: false});
+
+        expect(useRadioStore.getState().prio).toBe(false);
 
         teardown();
     });

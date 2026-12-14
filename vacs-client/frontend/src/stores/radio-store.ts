@@ -6,14 +6,22 @@ import {RadioState} from "../types/radio.ts";
 type RadioStoreState = {
     radioState: RadioState | undefined;
     cpl: boolean;
+    prio: boolean;
+    implicitPrio: boolean;
     setRadioState: (state: RadioState) => void;
     setCpl: (cpl: boolean) => void;
+    setPrio: (prio: boolean) => void;
+    setImplicitPrio: (implicitPrio: boolean) => void;
 };
 
 export const useRadioStore = create<RadioStoreState>()(set => ({
     cpl: false,
     radioState: undefined,
+    prio: false,
+    implicitPrio: false,
     setRadioState: state => set({radioState: state}),
+    setPrio: prio => set({prio}),
+    setImplicitPrio: implicitPrio => set({implicitPrio}),
     setCpl: cpl => {
         if (cpl) {
             startBlink();
