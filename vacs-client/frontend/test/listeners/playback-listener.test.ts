@@ -44,6 +44,12 @@ const SAY_AGAIN_STATUS: PlaybackStatus = {
     progress: 0.3,
 };
 
+function findProgressCallback() {
+    const call = listen.mock.calls.find(([event]) => event === "playback:progress");
+    if (call === undefined) throw new Error("playback:progress was never registered");
+    return call[1];
+}
+
 function findSayAgainCallback() {
     const call = listen.mock.calls.find(([event]) => event === "playback:say-again");
     if (call === undefined) throw new Error("playback:say-again was never registered");
@@ -118,11 +124,48 @@ describe("setupPlaybackListener", () => {
         teardown();
     });
 
+    it("clears a say-again status once its progress completes and no playback page is open", () => {
+        usePlaybackStore.setState({status: SAY_AGAIN_STATUS, openInstanceIds: []});
+        const teardown = setupPlaybackListener();
+        const callback = findProgressCallback();
+
+        callback({payload: 0.5});
+        expect(usePlaybackStore.getState().status).toBeDefined();
+
+        callback({payload: 1});
+        expect(usePlaybackStore.getState().status).toBeUndefined();
+
+        teardown();
+    });
+
+    it("leaves a completed say-again status to an open playback page", () => {
+        usePlaybackStore.setState({status: SAY_AGAIN_STATUS, openInstanceIds: ["other-instance"]});
+        const teardown = setupPlaybackListener();
+
+        findProgressCallback()({payload: 1});
+
+        expect(usePlaybackStore.getState().status).toBeDefined();
+
+        teardown();
+    });
+
+    it("leaves a completed playback that is not say-again alone", () => {
+        usePlaybackStore.setState({status: {...SAY_AGAIN_STATUS, sayAgain: false}});
+        const teardown = setupPlaybackListener();
+
+        findProgressCallback()({payload: 1});
+
+        expect(usePlaybackStore.getState().status).toBeDefined();
+
+        teardown();
+    });
+
     it("does not listen in a remote session", () => {
         transport.isTauri = false;
         const teardown = setupPlaybackListener();
 
         expect(listen).not.toHaveBeenCalledWith("playback:say-again", expect.any(Function));
+        expect(listen).not.toHaveBeenCalledWith("playback:progress", expect.any(Function));
 
         teardown();
     });

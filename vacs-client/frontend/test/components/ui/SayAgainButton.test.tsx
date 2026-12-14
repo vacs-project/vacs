@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/preact";
+import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/preact";
 
 const {invoke, listen} = vi.hoisted(() => ({
     invoke: vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>(() =>
@@ -48,12 +48,6 @@ function makeAvailable() {
 
 function getButton() {
     return screen.getByRole("button", {name: "SAYAGAIN"});
-}
-
-function findProgressCallback() {
-    const call = listen.mock.calls.find(([event]) => event === "playback:progress");
-    if (call === undefined) throw new Error("playback:progress was never registered");
-    return call[1];
 }
 
 beforeEach(() => {
@@ -251,55 +245,6 @@ describe("SayAgainButton", () => {
                 expect(invoke).toHaveBeenCalledWith("playback_say_again", {deviceType: "Output"}),
             );
             expect(invoke).not.toHaveBeenCalledWith("playback_stop", expect.anything());
-        });
-    });
-
-    describe("progress events", () => {
-        it("clears status once progress reaches completion and no instance owns the playback page", async () => {
-            makeAvailable();
-            usePlaybackStore.setState({
-                status: {
-                    id: 5,
-                    status: "playing",
-                    continuously: false,
-                    sayAgain: true,
-                    progress: 0.2,
-                },
-                openInstanceIds: [],
-            });
-            render(<SayAgainButton />);
-            await waitFor(() =>
-                expect(listen).toHaveBeenCalledWith("playback:progress", expect.any(Function)),
-            );
-            const callback = findProgressCallback();
-
-            void act(() => callback({payload: 0.5}));
-            expect(usePlaybackStore.getState().status).toBeDefined();
-
-            void act(() => callback({payload: 1}));
-            expect(usePlaybackStore.getState().status).toBeUndefined();
-        });
-
-        it("ignores progress completion while another instance owns the playback page", async () => {
-            makeAvailable();
-            usePlaybackStore.setState({
-                status: {
-                    id: 5,
-                    status: "playing",
-                    continuously: false,
-                    sayAgain: true,
-                    progress: 0.2,
-                },
-                openInstanceIds: ["other-instance"],
-            });
-            render(<SayAgainButton />);
-            await waitFor(() =>
-                expect(listen).toHaveBeenCalledWith("playback:progress", expect.any(Function)),
-            );
-            const callback = findProgressCallback();
-
-            void act(() => callback({payload: 1}));
-            expect(usePlaybackStore.getState().status).toBeDefined();
         });
     });
 });
