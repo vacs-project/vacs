@@ -862,86 +862,89 @@ pub async fn app_set_mini_mode_enabled(
 ) -> Result<(), Error> {
     // TODO: DropGuard to cleanup already applied window mutations?
 
+    // Window getters wait for the main thread, which the close handler blocks on the app lock, so
+    // the window is changed on a snapshot without holding the lock.
+    let mut client_config = app_state.lock().await.config.client.clone();
+
+    if enabled {
+        client_config
+            .update_window_state(&app)
+            .context("Failed to update main window state")?;
+    } else {
+        client_config.mini_mode.position = Some(window.position()?);
+    }
+
+    // GTK clamps a non-resizable window to at least its default size,
+    // so Linux relies on the min/max size lock alone.
+    #[cfg(not(target_os = "linux"))]
+    window
+        .set_resizable(!enabled)
+        .context("Failed to set window resizable")?;
+
+    window
+        .set_always_on_top(enabled || client_config.always_on_top)
+        .context("Failed to set always on top")?;
+
+    window
+        .set_background_color(Some(tauri::window::Color(
+            181,
+            187,
+            198,
+            if enabled { 0 } else { 255 },
+        )))
+        .context("Failed to set window background color")?;
+
+    window
+        .set_shadow(!enabled)
+        .context("Failed to set window shadow")?;
+
+    window
+        .set_title(if enabled { "vacs - mini mode" } else { "vacs" })
+        .context("Failed to set window title")?;
+
+    // The mini mode layout is sized for zoom 1.
+    window
+        .set_zoom(if enabled {
+            1.0f64
+        } else {
+            client_config.zoom_level
+        })
+        .context("Failed to set window zoom")?;
+
+    // set_decorations applies its changes asynchronously, so it must be the last change made to
+    // the window before its size and position are updated.
+    window
+        .set_decorations(!enabled)
+        .context("Failed to set window decorations")?;
+
+    if enabled {
+        let size = client_config.mini_mode.layout.window_size();
+        if let Some(mini_mode_position) = client_config.mini_mode.position {
+            ClientConfig::set_window_position(mini_mode_position, size, &app)
+                .context("Failed to set mini mode position")?;
+        }
+
+        lock_mini_mode_window_size(&window, size)?;
+    } else {
+        window
+            .set_min_size(None::<PhysicalSize<u32>>)
+            .context("Failed to clear mini mode min size")?;
+        window
+            .set_max_size(None::<PhysicalSize<u32>>)
+            .context("Failed to clear mini mode max size")?;
+        client_config
+            .restore_window_state(&app)
+            .context("Failed to restore main window state")?;
+    }
+
     let persisted_client_config: PersistedClientConfig = {
         let mut state = app_state.lock().await;
-
-        if enabled {
-            state
-                .config
-                .client
-                .update_window_state(&app)
-                .context("Failed to update main window state")?;
-        } else {
-            state.config.client.mini_mode.position = Some(window.position()?);
-        }
-
-        // GTK clamps a non-resizable window to at least its default size,
-        // so Linux relies on the min/max size lock alone.
-        #[cfg(not(target_os = "linux"))]
-        window
-            .set_resizable(!enabled)
-            .context("Failed to set window resizable")?;
-
-        window
-            .set_always_on_top(enabled || state.config.client.always_on_top)
-            .context("Failed to set always on top")?;
-
-        window
-            .set_background_color(Some(tauri::window::Color(
-                181,
-                187,
-                198,
-                if enabled { 0 } else { 255 },
-            )))
-            .context("Failed to set window background color")?;
-
-        window
-            .set_shadow(!enabled)
-            .context("Failed to set window shadow")?;
-
-        window
-            .set_title(if enabled { "vacs - mini mode" } else { "vacs" })
-            .context("Failed to set window title")?;
-
-        // The mini mode layout is sized for zoom 1, the main window keeps its persisted zoom level.
-        window
-            .set_zoom(if enabled {
-                1.0f64
-            } else {
-                state.config.client.zoom_level
-            })
-            .context("Failed to set window zoom")?;
-
-        // set_decorations applies it changes asynchronously
-        // thus it must be the last change made to the webview window, BUT BEFORE updating size and position
-        window
-            .set_decorations(!enabled)
-            .context("Failed to set window decorations")?;
-
-        if enabled {
-            let size = state.config.client.mini_mode.layout.window_size();
-            if let Some(minimode_position) = state.config.client.mini_mode.position {
-                ClientConfig::set_window_position(minimode_position, size, &app)
-                    .context("Failed to set mini mode position")?;
-            }
-
-            lock_mini_mode_window_size(&window, size)?;
-        } else {
-            window
-                .set_min_size(None::<PhysicalSize<u32>>)
-                .context("Failed to clear mini mode min size")?;
-            window
-                .set_max_size(None::<PhysicalSize<u32>>)
-                .context("Failed to clear mini mode max size")?;
-            state
-                .config
-                .client
-                .restore_window_state(&app)
-                .context("Failed to restore main window state")?;
-        }
-
+        let client = &mut state.config.client;
+        client.position = client_config.position;
+        client.size = client_config.size;
+        client.size_is_content = client_config.size_is_content;
+        client.mini_mode.position = client_config.mini_mode.position;
         state.mini_mode = enabled;
-
         state.config.client.clone().into()
     };
 
