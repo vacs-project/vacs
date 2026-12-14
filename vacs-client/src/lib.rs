@@ -300,8 +300,12 @@ pub fn run() {
                         .persist()
                         .expect("Failed to persist http state");
 
-                    let mut client_config = app_handle.state::<AppState>().lock().await.config.client.clone();
-                    if !client_config.fullscreen {
+                    let (mut client_config, mini_mode) = {
+                        let state = app_handle.state::<AppState>();
+                        let state = state.lock().await;
+                        (state.config.client.clone(), state.mini_mode)
+                    };
+                    if !client_config.fullscreen && !mini_mode {
                         match client_config.update_window_state(&app_handle) {
                             Ok(()) => {
                                 let config_dir = app_handle

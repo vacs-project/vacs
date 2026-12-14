@@ -53,6 +53,7 @@ pub struct AppStateInner {
     pub(crate) default_call_sources: Vec<StationId>,
     pub(crate) stations: Vec<server::StationInfo>,
     pub(crate) clients: Vec<server::ClientInfo>,
+    pub(crate) mini_mode: bool,
 }
 
 pub type AppState = TokioMutex<AppStateInner>;
@@ -133,6 +134,7 @@ impl AppStateInner {
             default_call_sources: Vec::new(),
             stations: Vec::new(),
             clients: Vec::new(),
+            mini_mode: false,
         })
     }
 

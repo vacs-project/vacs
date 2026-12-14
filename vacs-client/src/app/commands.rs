@@ -809,6 +809,9 @@ pub async fn app_set_mini_mode_enabled(
             state.config.client.mini_mode_position = Some(window.position()?);
         }
 
+        // GTK clamps a non-resizable window to at least its default size,
+        // so Linux relies on the min/max size lock alone.
+        #[cfg(not(target_os = "linux"))]
         window
             .set_resizable(!enabled)
             .context("Failed to set window resizable")?;
@@ -849,16 +852,31 @@ pub async fn app_set_mini_mode_enabled(
                     .context("Failed to set mini mode position")?;
             }
 
+            let mini_size = PhysicalSize::new(46, 46);
             window
-                .set_size(PhysicalSize::new(46, 46))
+                .set_min_size(Some(mini_size))
+                .context("Failed to set mini mode min size")?;
+            window
+                .set_max_size(Some(mini_size))
+                .context("Failed to set mini mode max size")?;
+            window
+                .set_size(mini_size)
                 .context("Failed to set mini mode size")?;
         } else {
+            window
+                .set_min_size(None::<PhysicalSize<u32>>)
+                .context("Failed to clear mini mode min size")?;
+            window
+                .set_max_size(None::<PhysicalSize<u32>>)
+                .context("Failed to clear mini mode max size")?;
             state
                 .config
                 .client
                 .restore_window_state(&app)
                 .context("Failed to restore main window state")?;
         }
+
+        state.mini_mode = enabled;
 
         state.config.client.clone().into()
     };
