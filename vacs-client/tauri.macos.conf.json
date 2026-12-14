@@ -6,7 +6,10 @@
         "width": 1000,
         "height": 781,
         "visible": false,
-        "backgroundColor": "#B5BBC6"
+        "transparent": true,
+        "backgroundColor": "#B5BBC6",
+        "browserExtensionsEnabled": false,
+        "generalAutofillEnabled": false
       }
     ]
   }

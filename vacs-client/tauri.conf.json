@@ -28,14 +28,7 @@
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": true,
-    "targets": [
-      "deb",
-      "rpm",
-      "appimage",
-      "nsis",
-      "app",
-      "dmg"
-    ],
+    "targets": ["deb", "rpm", "appimage", "nsis", "app", "dmg"],
     "category": "Productivity",
     "shortDescription": "Ground-to-ground voice coordination for VATSIM air traffic controllers",
     "publisher": "The vacs Project",
@@ -78,11 +71,7 @@
           "shared-mime-info",
           "xdg-utils"
         ],
-        "recommends": [
-          "pipewire-pulse",
-          "pipewire-alsa",
-          "libasound2-plugins"
-        ],
+        "recommends": ["pipewire-pulse", "pipewire-alsa", "libasound2-plugins"],
         "files": {
           "/usr/bin/vacs-client": "bundle/linux/vacs-client"
         }
@@ -98,11 +87,7 @@
           "shared-mime-info",
           "xdg-utils"
         ],
-        "recommends": [
-          "pipewire-pulseaudio",
-          "pipewire-alsa",
-          "alsa-plugins-pulseaudio"
-        ],
+        "recommends": ["pipewire-pulseaudio", "pipewire-alsa", "alsa-plugins-pulseaudio"],
         "files": {
           "/usr/bin/vacs-client": "bundle/linux/vacs-client"
         }
@@ -115,9 +100,7 @@
   "plugins": {
     "deep-link": {
       "desktop": {
-        "schemes": [
-          "vacs"
-        ]
+        "schemes": ["vacs"]
       }
     },
     "updater": {
