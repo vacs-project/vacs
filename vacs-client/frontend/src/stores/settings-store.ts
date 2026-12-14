@@ -2,7 +2,7 @@ import {create} from "zustand/react";
 import {invokeStrict} from "../error.ts";
 import {isTauri} from "../transport";
 import {ClientPageConfig, ClientPageSettings} from "../types/client.ts";
-import {CallConfig, ClockMode, CplMode} from "../types/settings.ts";
+import {CallConfig, ClockMode, CplMode, MiniModeConfig} from "../types/settings.ts";
 import {
     RadioConfig,
     RadioConfigWithLabels,
@@ -24,6 +24,7 @@ type SettingsState = {
     cplMode: CplMode;
     playbackEnabled: boolean;
     scrollCueArrowsEnabled: boolean;
+    miniModeConfig: MiniModeConfig;
     setCallConfig: (config: CallConfig) => void;
     setClientPageConfig: (config: ClientPageConfig & {name: string}) => void;
     setClientPageSettings: (settings: ClientPageSettings) => void;
@@ -33,6 +34,7 @@ type SettingsState = {
     setCplMode: (mode: CplMode) => void;
     setPlaybackEnabled: (enabled: boolean) => void;
     setScrollCueArrowsEnabled: (enabled: boolean) => void;
+    setMiniModeConfig: (config: MiniModeConfig) => void;
 };
 
 const emptyClientPageConfig: ClientPageConfig = {
@@ -63,6 +65,10 @@ export const useSettingsStore = create<SettingsState>()(set => ({
     cplMode: "Original",
     playbackEnabled: false,
     scrollCueArrowsEnabled: true,
+    miniModeConfig: {
+        layout: "IndicatorLeft",
+        marqueeEnabled: true,
+    },
     setCallConfig: config => set({callConfig: config}),
     setClientPageConfig: config => set({selectedClientPageConfig: config}),
     setClientPageSettings: ({selected, configs}) => {
@@ -80,6 +86,7 @@ export const useSettingsStore = create<SettingsState>()(set => ({
     setCplMode: mode => set({cplMode: mode}),
     setPlaybackEnabled: enabled => set({playbackEnabled: enabled}),
     setScrollCueArrowsEnabled: enabled => set({scrollCueArrowsEnabled: enabled}),
+    setMiniModeConfig: config => set({miniModeConfig: config}),
 }));
 
 useSettingsStore.subscribe((state, prev) => {
@@ -118,6 +125,7 @@ export async function fetchSettings() {
             radioConfig,
             playbackEnabled,
             scrollCueArrowsEnabled,
+            miniModeConfig,
         ] = await Promise.all([
             invokeStrict<CallConfig>("app_get_call_config"),
             invokeStrict<ClockMode>("app_get_clock_mode"),
@@ -126,6 +134,7 @@ export async function fetchSettings() {
             invokeStrict<RadioConfig>("radio_get_config").then(withRadioLabels),
             invokeStrict<boolean>("playback_get_enabled"),
             invokeStrict<boolean>("app_get_scroll_cue_arrows_enabled"),
+            invokeStrict<MiniModeConfig>("app_get_mini_mode_config"),
         ]);
 
         useSettingsStore.setState({
@@ -136,6 +145,7 @@ export async function fetchSettings() {
             radioConfig,
             playbackEnabled,
             scrollCueArrowsEnabled,
+            miniModeConfig,
         });
     } catch {}
 }

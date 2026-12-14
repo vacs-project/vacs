@@ -173,10 +173,6 @@ pub struct ClientConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, schemars(with = "Option<schema::WindowPosition>"))]
     pub position: Option<PhysicalPosition<i32>>,
-    /// Window position in physical pixels. Written by vacs.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, schemars(with = "Option<schema::WindowPosition>"))]
-    pub mini_mode_position: Option<PhysicalPosition<i32>>,
     /// Window size in physical pixels. Written by vacs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, schemars(with = "Option<schema::WindowSize>"))]
@@ -244,6 +240,9 @@ pub struct ClientConfig {
     /// Whether the clickable arrow tabs show on the edges of scrollable areas that have hidden content.
     #[serde(default = "default_true")]
     pub scroll_cue_arrows_enabled: bool,
+    /// Appearance of the mini mode window.
+    #[serde(default)]
+    pub mini_mode: MiniModeConfig,
 }
 
 /// Schema shapes of the window geometry types, which come from tauri without a schema.
@@ -286,7 +285,6 @@ impl Default for ClientConfig {
             always_on_top: false,
             fullscreen: false,
             position: None,
-            mini_mode_position: None,
             size: None,
             size_is_content: false,
             release_channel: default_release_channel(),
@@ -308,6 +306,7 @@ impl Default for ClientConfig {
             ignored_joysticks: Default::default(),
             split_profile_widths: Default::default(),
             scroll_cue_arrows_enabled: true,
+            mini_mode: MiniModeConfig::default(),
         }
     }
 }
@@ -332,6 +331,60 @@ pub enum CplMode {
     Original,
     /// CPL couples all transmitting frequencies at once.
     Fast,
+}
+
+/// Appearance of the mini mode window.
+#[derive(Debug, Clone, Serialize, Deserialize, Frontend)]
+#[serde(default)]
+#[cfg_attr(test, derive(schemars::JsonSchema), schemars(default))]
+pub struct MiniModeConfig {
+    /// Arrangement of the connection status indicator and the call queue.
+    pub layout: MiniModeLayout,
+    /// Whether call queue labels that don't fit scroll through their text. When disabled, they are
+    /// cut off with an ellipsis.
+    pub marquee_enabled: bool,
+    /// Mini mode window position in physical pixels. Written by vacs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, schemars(with = "Option<schema::WindowPosition>"))]
+    #[frontend(skip)]
+    pub position: Option<PhysicalPosition<i32>>,
+}
+
+impl Default for MiniModeConfig {
+    fn default() -> Self {
+        Self {
+            layout: MiniModeLayout::default(),
+            marquee_enabled: true,
+            position: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[expect(
+    clippy::enum_variant_names,
+    reason = "the variants are written to the config, where the prefix makes them self-explanatory"
+)]
+pub enum MiniModeLayout {
+    /// The connection status indicator sits left of the call queue.
+    #[default]
+    IndicatorLeft,
+    /// The connection status indicator sits right of the call queue.
+    IndicatorRight,
+    /// Only the connection status indicator, without the call queue.
+    IndicatorOnly,
+}
+
+impl MiniModeLayout {
+    /// Size of the mini mode window. Logical, since the mini mode is laid out in CSS pixels at
+    /// zoom 1.
+    pub fn window_size(self) -> LogicalSize<f64> {
+        match self {
+            Self::IndicatorLeft | Self::IndicatorRight => LogicalSize::new(328.0, 48.0),
+            Self::IndicatorOnly => LogicalSize::new(48.0, 48.0),
+        }
+    }
 }
 
 impl ClientConfig {
@@ -613,6 +666,32 @@ mod tests {
         let config: ClientConfig = value.try_into().unwrap();
 
         assert!(config.scroll_cue_arrows_enabled);
+    }
+
+    #[test]
+    fn mini_mode_defaults_for_existing_configs() {
+        let mut value = toml::Value::try_from(ClientConfig::default()).unwrap();
+        value.as_table_mut().unwrap().remove("mini_mode");
+
+        let config: ClientConfig = value.try_into().unwrap();
+
+        assert_eq!(config.mini_mode.layout, MiniModeLayout::IndicatorLeft);
+        assert!(config.mini_mode.marquee_enabled);
+    }
+
+    #[test]
+    fn mini_mode_fills_in_missing_fields() {
+        let mut value = toml::Value::try_from(ClientConfig::default()).unwrap();
+        let mini_mode: toml::Value = toml::from_str(r#"layout = "IndicatorRight""#).unwrap();
+        value
+            .as_table_mut()
+            .unwrap()
+            .insert("mini_mode".into(), mini_mode);
+
+        let config: ClientConfig = value.try_into().unwrap();
+
+        assert_eq!(config.mini_mode.layout, MiniModeLayout::IndicatorRight);
+        assert!(config.mini_mode.marquee_enabled);
     }
 
     fn config_with_size(size_is_content: bool) -> ClientConfig {

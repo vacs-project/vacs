@@ -95,7 +95,7 @@ function RemoteControlSettings() {
             </div>
             <div className="w-full flex justify-between items-center gap-3">
                 <label htmlFor="remote-listen-addr" className="shrink-0">
-                    Listen addr.
+                    Address
                 </label>
                 <div className="grow flex flex-row gap-2 items-center">
                     <input

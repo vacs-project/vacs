@@ -189,6 +189,8 @@ pub enum RemoteCommand {
     AppSetSplitProfileWidth,
     AppGetScrollCueArrowsEnabled,
     AppSetScrollCueArrowsEnabled,
+    AppGetMiniModeConfig,
+    AppSetMiniModeConfig,
     AppSetMiniModeEnabled,
 
     AudioGetHosts,

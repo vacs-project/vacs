@@ -5,6 +5,8 @@ import ConnectionStatusIndicator from "../ui/ConnectionStatusIndicator";
 import {invokeSafe} from "../../error";
 import MiniModeQueueButton from "./MiniModeQueueButton";
 import {useWindowDrag} from "../../hooks/window-drag-hook";
+import {useSettingsStore} from "../../stores/settings-store";
+import clsx from "clsx";
 
 async function exitMiniMode() {
     if (!isTauri) return;
@@ -17,6 +19,7 @@ async function exitMiniMode() {
 
 function MiniMode() {
     const {dragHandlers, isClick} = useWindowDrag();
+    const layout = useSettingsStore(state => state.miniModeConfig.layout);
 
     const handleIndicatorMouseUp = async (e: TargetedMouseEvent<HTMLDivElement>) => {
         if (e.button !== 0) return;
@@ -29,7 +32,11 @@ function MiniMode() {
 
     return (
         <div
-            className="w-full h-full bg-[#c3c8ce] flex px-4.5 items-center justify-between gap-4"
+            className={clsx(
+                "w-full h-full bg-[#B5BBC6] flex items-center",
+                layout === "IndicatorOnly" ? "justify-center" : "px-4.5 justify-between gap-4",
+                layout === "IndicatorRight" && "flex-row-reverse",
+            )}
             style={{borderRadius: "inherit"}}
             {...dragHandlers}
         >
@@ -37,10 +44,17 @@ function MiniMode() {
                 className="scale-[160%] cursor-pointer"
                 onMouseUp={handleIndicatorMouseUp}
             />
-            <div className="h-full w-full flex items-center gap-3">
-                <MiniModeQueueButton index={0} />
-                <MiniModeQueueButton index={1} />
-            </div>
+            {layout !== "IndicatorOnly" && (
+                <div
+                    className={clsx(
+                        "h-full w-full flex items-center gap-3",
+                        layout === "IndicatorRight" && "flex-row-reverse",
+                    )}
+                >
+                    <MiniModeQueueButton index={0} />
+                    <MiniModeQueueButton index={1} />
+                </div>
+            )}
         </div>
     );
 }

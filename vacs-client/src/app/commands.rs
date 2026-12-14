@@ -3,7 +3,8 @@ use crate::app::state::frontend::{FrontendErrorEmitter, FrontendStateHandle};
 use crate::app::window::WindowProvider;
 use crate::app::{
     AppFolder, ClientConfig, ClockMode, CplMode, FrontendCallConfig, FrontendClientPageSettings,
-    PersistedClientConfig, UpdateInfo, get_update, open_app_folder, open_fatal_error_dialog,
+    FrontendMiniModeConfig, MiniModeConfig, PersistedClientConfig, UpdateInfo, get_update,
+    open_app_folder, open_fatal_error_dialog,
 };
 use crate::audio::manager::AudioManagerHandle;
 use crate::audio::source_type::SourceType;
@@ -786,8 +787,70 @@ pub async fn app_set_scroll_cue_arrows_enabled(
     Ok(())
 }
 
-// Logical, since it fits the mini mode layout, which is laid out in CSS pixels at zoom 1.
-const MINI_MODE_SIZE: LogicalSize<f64> = LogicalSize::new(328.0, 48.0);
+#[tauri::command]
+#[vacs_macros::log_err]
+pub async fn app_get_mini_mode_config(
+    app_state: State<'_, AppState>,
+) -> Result<FrontendMiniModeConfig, Error> {
+    Ok(app_state
+        .lock()
+        .await
+        .config
+        .client
+        .mini_mode
+        .clone()
+        .into())
+}
+
+#[tauri::command]
+#[vacs_macros::log_err]
+pub async fn app_set_mini_mode_config(
+    app: AppHandle,
+    app_state: State<'_, AppState>,
+    mini_mode_config: FrontendMiniModeConfig,
+) -> Result<(), Error> {
+    let persisted_client_config = {
+        let mut state = app_state.lock().await;
+        let mut mini_mode: MiniModeConfig = mini_mode_config.try_into()?;
+        // The frontend doesn't know the window position, so keep the one written by vacs.
+        mini_mode.position = state.config.client.mini_mode.position;
+
+        // A remote client can change the layout while the window is in mini mode.
+        let size = mini_mode.layout.window_size();
+        if state.mini_mode && size != state.config.client.mini_mode.layout.window_size() {
+            lock_mini_mode_window_size(&app.window()?, size)?;
+        }
+
+        state.config.client.mini_mode = mini_mode;
+        PersistedClientConfig::from(state.config.client.clone())
+    };
+
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .expect("Cannot get config directory");
+    persisted_client_config.persist(&config_dir, CLIENT_SETTINGS_FILE_NAME)?;
+
+    Ok(())
+}
+
+/// Fixes the window to `size`. The max size is cleared first, so a min size larger than the
+/// current max size is never set when switching to a larger mini mode layout.
+fn lock_mini_mode_window_size(window: &WebviewWindow, size: LogicalSize<f64>) -> Result<(), Error> {
+    window
+        .set_max_size(None::<PhysicalSize<u32>>)
+        .context("Failed to clear mini mode max size")?;
+    window
+        .set_min_size(Some(size))
+        .context("Failed to set mini mode min size")?;
+    window
+        .set_max_size(Some(size))
+        .context("Failed to set mini mode max size")?;
+    window
+        .set_size(size)
+        .context("Failed to set mini mode size")?;
+    Ok(())
+}
 
 #[tauri::command]
 #[vacs_macros::log_err]
@@ -809,7 +872,7 @@ pub async fn app_set_mini_mode_enabled(
                 .update_window_state(&app)
                 .context("Failed to update main window state")?;
         } else {
-            state.config.client.mini_mode_position = Some(window.position()?);
+            state.config.client.mini_mode.position = Some(window.position()?);
         }
 
         // GTK clamps a non-resizable window to at least its default size,
@@ -856,20 +919,13 @@ pub async fn app_set_mini_mode_enabled(
             .context("Failed to set window decorations")?;
 
         if enabled {
-            if let Some(minimode_position) = state.config.client.mini_mode_position {
-                ClientConfig::set_window_position(minimode_position, MINI_MODE_SIZE, &app)
+            let size = state.config.client.mini_mode.layout.window_size();
+            if let Some(minimode_position) = state.config.client.mini_mode.position {
+                ClientConfig::set_window_position(minimode_position, size, &app)
                     .context("Failed to set mini mode position")?;
             }
 
-            window
-                .set_min_size(Some(MINI_MODE_SIZE))
-                .context("Failed to set mini mode min size")?;
-            window
-                .set_max_size(Some(MINI_MODE_SIZE))
-                .context("Failed to set mini mode max size")?;
-            window
-                .set_size(MINI_MODE_SIZE)
-                .context("Failed to set mini mode size")?;
+            lock_mini_mode_window_size(&window, size)?;
         } else {
             window
                 .set_min_size(None::<PhysicalSize<u32>>)

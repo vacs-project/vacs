@@ -7,13 +7,16 @@ const ELLIPSIS = "…";
 
 type MarqueeTextProps = {
     children: ComponentChildren;
+    // When false, text that doesn't fit is cut off with an ellipsis instead of sliding.
+    enabled?: boolean;
 };
 
 // Renders its children on a single line. If they don't fit, a window as many letters wide as fit
 // into the container slides over the text one letter at a time until its end is visible, rests,
 // slides back and rests again. On each side on which the text continues, the window's outermost
-// letter is shown as an ellipsis. Assumes a monospace font.
-function MarqueeText({children}: MarqueeTextProps) {
+// letter is shown as an ellipsis. Hovering shows the full text as a title. Assumes a monospace
+// font.
+function MarqueeText({children, enabled = true}: MarqueeTextProps) {
     const text =
         typeof children === "string" || typeof children === "number" ? String(children) : undefined;
 
@@ -42,8 +45,8 @@ function MarqueeText({children}: MarqueeTextProps) {
     }, []);
 
     const frames = useMemo(
-        () => (text === undefined ? [] : buildFrames(text, capacity)),
-        [text, capacity],
+        () => (!enabled || text === undefined ? [] : buildFrames(text, capacity)),
+        [enabled, text, capacity],
     );
 
     useLayoutEffect(() => {
@@ -72,7 +75,7 @@ function MarqueeText({children}: MarqueeTextProps) {
     }, [frames]);
 
     return (
-        <span ref={containerRef} className="relative block truncate text-center">
+        <span ref={containerRef} title={text} className="relative block truncate text-center">
             {frames.length > 0 ? frames[Math.min(step, frames.length - 1)] : children}
             <span ref={letterRef} aria-hidden="true" className="invisible absolute top-0 left-0">
                 0
