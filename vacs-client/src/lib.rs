@@ -24,6 +24,7 @@ use crate::app::state::keybinds::AppStateKeybindsExt;
 use crate::app::state::playback::AppStatePlaybackExt;
 use crate::app::state::radio::AppStateRadioExt;
 use crate::app::state::{AppState, AppStateInner};
+use crate::app::window::WindowProvider;
 use crate::audio::manager::AudioManagerHandle;
 use crate::build::VersionInfo;
 use crate::config::{CLIENT_SETTINGS_FILE_NAME, Persistable};
@@ -307,8 +308,22 @@ pub fn run() {
                         let state = state.lock().await;
                         (state.config.client.clone(), state.mini_mode)
                     };
-                    if !client_config.fullscreen && !mini_mode {
-                        match client_config.update_window_state(&app_handle) {
+                    let minimized = app_handle
+                        .window()
+                        .is_ok_and(|window| window.is_minimized().unwrap_or(false));
+                    let window_state = if mini_mode && minimized {
+                        None
+                    } else if mini_mode {
+                        Some(WindowProvider::position(&app_handle).map(|position| {
+                            client_config.mini_mode.position = Some(position);
+                        }))
+                    } else if !client_config.fullscreen {
+                        Some(client_config.update_window_state(&app_handle))
+                    } else {
+                        None
+                    };
+                    if let Some(window_state) = window_state {
+                        match window_state {
                             Ok(()) => {
                                 let config_dir = app_handle
                                     .path()

@@ -870,7 +870,7 @@ pub async fn app_set_mini_mode_enabled(
         client_config
             .update_window_state(&app)
             .context("Failed to update main window state")?;
-    } else {
+    } else if !window.is_minimized().unwrap_or(false) {
         client_config.mini_mode.position = Some(window.position()?);
     }
 
