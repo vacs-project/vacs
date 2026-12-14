@@ -1,29 +1,39 @@
 import path from "node:path";
 import {fileURLToPath} from "node:url";
+import {PNG} from "pngjs";
 import type {ChainablePromiseElement} from "webdriverio";
-import {restartApps} from "../helpers/app-control.ts";
+import {clearPersistedClientSettings, restartApps} from "../helpers/app-control.ts";
 import {authenticate, loginAndConnectAs, resetMockState} from "../helpers/auth.ts";
 import {
     click,
     frequencyObjects,
     getClient,
+    mainModeIndicator,
+    miniMode,
+    miniModeIndicator,
+    miniModeSlot,
     mockCommand,
     pageCycleButton,
     pageCycleCell,
     pageTab,
     splitResizeHandle,
+    waitForCallColor,
+    waitForMiniModeSlot,
     waitForOutgoingCall,
 } from "../helpers/browser.ts";
 import {annotate, ANNOTATION_COLORS, clearAnnotations} from "../helpers/annotate.ts";
 import {
+    acceptIncoming,
     activeCallId,
     applyFixtures,
     applyTrackAudioMocks,
     captureLit,
+    capturePhase,
     CID_A,
     CID_B,
     CID_C,
     CID_D,
+    CID_PROFILE,
     CLOCK_CELL,
     closeRawClients,
     connectRaw,
@@ -39,14 +49,24 @@ import {
     NEXT_VERSION,
     POSITION_A,
     radioStation,
+    refetchSettings,
     setupTabbed,
     stationKey,
     STATUS_INDICATOR,
     TABBED_POSITION,
     tabButton,
     VERSION,
+    waitForConnectedCall,
 } from "../helpers/docs.ts";
-import {captureElement, captureRect, captureWindow, viewportRect} from "../helpers/screenshot.ts";
+import {
+    captureElement,
+    captureFrame,
+    captureRect,
+    captureWindow,
+    viewportRect,
+    writeImage,
+} from "../helpers/screenshot.ts";
+import {invokeCommand, waitForWindowSize} from "../helpers/window.ts";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
@@ -98,6 +118,161 @@ async function belowHeader(browser: WebdriverIO.Browser) {
         CLOCK_CELL,
     );
     return {...viewport, y: top, height: viewport.height - top};
+}
+
+type MiniModeLayout = "IndicatorLeft" | "IndicatorRight" | "IndicatorOnly";
+
+const MINI_MODE_SIZE: Record<MiniModeLayout, [number, number]> = {
+    IndicatorLeft: [328, 48],
+    IndicatorRight: [328, 48],
+    IndicatorOnly: [48, 48],
+};
+
+/** The station of the tabbed position, which the waiting call in the mini window targets. */
+const TABBED_STATION = "LOWW_APP";
+
+/** Puts clientA in a call with ACC E1 on the tabbed position, optionally with ACC N1 waiting. */
+async function setupMiniModeCalls(options: {waiting: boolean}): Promise<void> {
+    const clientA = getClient("clientA");
+    await setupTabbed();
+    await click(clientA, clientA.$(KEY_E1));
+    await acceptIncoming(getClient("clientB"));
+    await waitForCallColor(clientA, clientA.$(KEY_E1), {active: true});
+    await waitForConnectedCall(clientA);
+    if (!options.waiting) return;
+
+    // One client places one call at a time, so the waiting call needs its own.
+    const north = await connectRaw(CID_PROFILE, "LOVV_N_CTR");
+    north.inviteTarget(
+        {station: TABBED_STATION},
+        {source: {positionId: "LOVV_N_CTR", stationId: "LOVV_N1"}},
+    );
+}
+
+/** Sets the mini mode layout and enters the mini mode through the status indicator. */
+async function enterMiniMode(layout: MiniModeLayout): Promise<void> {
+    const clientA = getClient("clientA");
+    const config = await invokeCommand<{layout: MiniModeLayout; marqueeEnabled: boolean}>(
+        clientA,
+        "app_get_mini_mode_config",
+    );
+    await invokeCommand(clientA, "app_set_mini_mode_config", {miniModeConfig: {...config, layout}});
+    await refetchSettings("clientA");
+
+    await click(clientA, mainModeIndicator(clientA));
+    await miniMode(clientA).waitForDisplayed({timeoutMsg: "The mini mode layout did not show"});
+    await waitForWindowSize(clientA, ...MINI_MODE_SIZE[layout], `in the ${layout} mini window`);
+    // The settings refetch races the click, so wait for the layout to follow it.
+    await clientA.waitUntil(
+        async () => {
+            const slot = miniModeSlot(clientA, 0);
+            if (layout === "IndicatorOnly") return !(await slot.isExisting());
+            if (!(await slot.isExisting())) return false;
+            const indicatorX = (await miniModeIndicator(clientA).getLocation()).x;
+            const slotX = (await slot.getLocation()).x;
+            return layout === "IndicatorLeft" ? indicatorX < slotX : indicatorX > slotX;
+        },
+        {timeoutMsg: `The mini window did not take the ${layout} layout`},
+    );
+}
+
+/** Whether a mini mode slot shows the green half of its blink. */
+function miniModeSlotLit(browser: WebdriverIO.Browser, index: 0 | 1): () => Promise<boolean> {
+    return async () =>
+        ((await miniModeSlot(browser, index).getAttribute("class")) ?? "").includes("bg-[#4b8747]");
+}
+
+/** White space around the annotated mini window: room for the badges above, a border elsewhere. */
+const MINI_MODE_MARGIN = {top: 32, side: 12};
+const MINI_MODE_CANVAS = "vacs-docs-mini-mode-canvas";
+
+/**
+ * Writes a mini window capture with numbered callouts above the given elements. The mini window
+ * has no room around its contents for the badges, so the capture is laid onto a blank page in
+ * clientC and annotated there.
+ */
+async function writeAnnotatedMiniWindow(
+    png: PNG,
+    callouts: {element: ChainablePromiseElement; badge: number}[],
+    name: string,
+): Promise<void> {
+    const clientA = getClient("clientA");
+    const clientC = getClient("clientC");
+    const rects = await Promise.all(
+        callouts.map(async ({element}) =>
+            clientA.execute(
+                (el: HTMLElement) => {
+                    const r = el.getBoundingClientRect();
+                    return {x: r.x, y: r.y, width: r.width, height: r.height};
+                },
+                await element,
+            ),
+        ),
+    );
+    const scale = png.width / (await clientA.execute(() => window.innerWidth));
+    const width = png.width / scale;
+    const height = png.height / scale;
+
+    await clientC.execute(
+        async (
+            id: string,
+            source: string,
+            size: {width: number; height: number},
+            margin: {top: number; side: number},
+            marks: {x: number; y: number; width: number; height: number}[],
+        ) => {
+            const place = (el: HTMLElement, rect: typeof size & {x: number; y: number}) =>
+                Object.assign(el.style, {
+                    position: "absolute",
+                    left: `${margin.side + rect.x}px`,
+                    top: `${margin.top + rect.y}px`,
+                    width: `${rect.width}px`,
+                    height: `${rect.height}px`,
+                });
+            const canvas = document.createElement("div");
+            canvas.id = id;
+            Object.assign(canvas.style, {
+                position: "fixed",
+                inset: "0",
+                background: "#ffffff",
+                zIndex: "2147483646",
+            });
+            const image = document.createElement("img");
+            image.src = source;
+            place(image, {x: 0, y: 0, ...size});
+            canvas.append(image);
+            marks.forEach((rect, i) => {
+                const mark = document.createElement("div");
+                mark.id = `${id}-${i}`;
+                place(mark, rect);
+                canvas.append(mark);
+            });
+            document.body.append(canvas);
+            await image.decode();
+        },
+        MINI_MODE_CANVAS,
+        `data:image/png;base64,${PNG.sync.write(png).toString("base64")}`,
+        {width, height},
+        MINI_MODE_MARGIN,
+        rects,
+    );
+
+    await annotate(
+        clientC,
+        callouts.map(({badge}, i) => ({
+            target: `#${MINI_MODE_CANVAS}-${i}`,
+            badge,
+            place: "above",
+        })),
+    );
+    await captureRect(clientC, name, {
+        x: 0,
+        y: 0,
+        width: width + 2 * MINI_MODE_MARGIN.side,
+        height: height + MINI_MODE_MARGIN.top + MINI_MODE_MARGIN.side,
+    });
+    await clearAnnotations(clientC);
+    await clientC.execute((id: string) => document.getElementById(id)?.remove(), MINI_MODE_CANVAS);
 }
 
 /** The bottom `height` CSS pixels of the window. */
@@ -398,5 +573,51 @@ describe("Documentation screenshots: interface", function () {
 
         await captureWindow(clientA, "interface/split_view_columns.png");
         await assertStillShown(clientA, clientA.$(tabButton("5")));
+    });
+
+    describe("mini mode", () => {
+        // The layout and window state the cases leave in client.toml would
+        // otherwise reach the next spec's settings images. Restarted first,
+        // so no instance writes the file again after it is gone.
+        after(async () => {
+            await restartApps();
+            clearPersistedClientSettings();
+        });
+
+        it("captures the mini window with a call and a waiting call", async () => {
+            const clientA = getClient("clientA");
+            await setupMiniModeCalls({waiting: true});
+            await enterMiniMode("IndicatorLeft");
+            await waitForMiniModeSlot(clientA, 1, "ACC N1 EC");
+
+            // Numbered as in the overview page's list of the mini window's parts.
+            await writeAnnotatedMiniWindow(
+                await capturePhase(clientA, miniModeSlotLit(clientA, 1), true),
+                [
+                    {element: miniModeIndicator(clientA), badge: 1},
+                    {element: miniModeSlot(clientA, 0), badge: 2},
+                    {element: miniModeSlot(clientA, 1), badge: 3},
+                ],
+                "interface/mini_mode.png",
+            );
+        });
+
+        it("captures the mini window with the indicator on the right", async () => {
+            const clientA = getClient("clientA");
+            await setupMiniModeCalls({waiting: true});
+            await enterMiniMode("IndicatorRight");
+            await waitForMiniModeSlot(clientA, 1, "ACC N1 EC");
+
+            const png = await capturePhase(clientA, miniModeSlotLit(clientA, 1), true);
+            writeImage(png, "interface/mini_mode_indicator_right.png");
+        });
+
+        it("captures the mini window with only the indicator", async () => {
+            const clientA = getClient("clientA");
+            await setupMiniModeCalls({waiting: false});
+            await enterMiniMode("IndicatorOnly");
+
+            writeImage(await captureFrame(clientA), "interface/mini_mode_indicator_only.png");
+        });
     });
 });
