@@ -1,24 +1,17 @@
 import {TargetedMouseEvent} from "preact";
 import {clsx} from "clsx";
-import {useMiniModeStore} from "../../stores/mini-mode-store.ts";
-import {isTauri} from "../../transport";
 import ConnectionStatusIndicator from "../ui/ConnectionStatusIndicator.tsx";
-import {invokeSafe} from "../../error.ts";
 import MiniModeQueueButton from "./MiniModeQueueButton.tsx";
 import {useWindowDrag} from "../../hooks/window-drag-hook.ts";
 import {useSettingsStore} from "../../stores/settings-store.ts";
 import {useAsyncDebounce} from "../../hooks/debounce-hook.ts";
+import {leaveMiniMode} from "../../hooks/mini-mode-hook.ts";
 
 function MiniMode() {
     const {dragHandlers, isClick} = useWindowDrag();
     const layout = useSettingsStore(state => state.miniModeConfig.layout);
 
-    const exitMiniMode = useAsyncDebounce(async () => {
-        if (!isTauri) return;
-
-        await invokeSafe("app_set_mini_mode_enabled", {enabled: false});
-        useMiniModeStore.getState().setEnabled(false);
-    });
+    const exitMiniMode = useAsyncDebounce(leaveMiniMode);
 
     const handleIndicatorMouseUp = async (e: TargetedMouseEvent<HTMLDivElement>) => {
         if (e.button !== 0) return;

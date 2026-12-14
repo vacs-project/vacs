@@ -27,6 +27,7 @@ import {useProfileStore, useProfileType} from "./stores/profile-store.ts";
 import {fetchSettings} from "./stores/settings-store.ts";
 import {usePageSync, useSplitView} from "./hooks/page-hook.ts";
 import {useZoomHotkey} from "./hooks/zoom-hotkey-hook.ts";
+import {useLeaveMiniModeOnOverlay} from "./hooks/mini-mode-hook.ts";
 import CplButton from "./components/ui/CplButton.tsx";
 import {fetchRadioState, setupRadioListener} from "./listeners/radio-listener.ts";
 import {setupPlaybackListener} from "./listeners/playback-listener.ts";
@@ -46,6 +47,7 @@ function App() {
     const splitView = useSplitView();
 
     useZoomHotkey();
+    useLeaveMiniModeOnOverlay();
     usePageSync();
 
     useEffect(() => {
