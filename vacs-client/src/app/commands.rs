@@ -866,6 +866,17 @@ async fn wait_for_fullscreen_exit(window: &WebviewWindow) {
     log::warn!("Window did not leave fullscreen in time");
 }
 
+/// Waits until the window reports `size`, for at most half a second.
+async fn wait_for_window_size(window: &WebviewWindow, size: PhysicalSize<u32>) {
+    for _ in 0..50 {
+        if WindowProvider::size(window).is_ok_and(|current| current == size) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    log::debug!("Window did not report the restored size {size:?} in time");
+}
+
 /// Fixes the window to `size`. The max size is cleared first, so a min size larger than the
 /// current max size is never set when switching to a larger mini mode layout.
 fn lock_mini_mode_window_size(window: &WebviewWindow, size: LogicalSize<f64>) -> Result<(), Error> {
@@ -1011,9 +1022,15 @@ async fn set_mini_mode_enabled(
         window
             .set_max_size(None::<PhysicalSize<u32>>)
             .context("Failed to clear mini mode max size")?;
-        client_config
+        let restored_size = client_config
             .restore_window_state(app)
             .context("Failed to restore main window state")?;
+
+        // GTK applies the size after this command returns. Until then, entering mini mode again
+        // would save the mini window size as the main window size.
+        if let Some(restored_size) = restored_size {
+            wait_for_window_size(window, restored_size).await;
+        }
 
         if client_config.fullscreen {
             window

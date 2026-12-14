@@ -448,7 +448,8 @@ impl ClientConfig {
         self.size
     }
 
-    pub fn restore_window_state<P>(&self, provider: &P) -> Result<(), Error>
+    /// Restores the saved position and size, and returns the size it requested, if any.
+    pub fn restore_window_state<P>(&self, provider: &P) -> Result<Option<PhysicalSize<u32>>, Error>
     where
         P: WindowProvider + ?Sized,
     {
@@ -465,18 +466,19 @@ impl ClientConfig {
             Self::set_window_position(position, size, provider)?;
         }
 
-        if let Some(mut size) = self.restorable_size(*Platform::get()) {
-            if size.width == 0 || size.height == 0 {
-                log::warn!("Window size {size:?} is 0, restoring default size");
-                size = Self::default_window_size(&window)?;
-            }
-
-            window
-                .set_size(size)
-                .context("Failed to set main window size")?;
+        let Some(mut size) = self.restorable_size(*Platform::get()) else {
+            return Ok(None);
+        };
+        if size.width == 0 || size.height == 0 {
+            log::warn!("Window size {size:?} is 0, restoring default size");
+            size = Self::default_window_size(&window)?;
         }
 
-        Ok(())
+        window
+            .set_size(size)
+            .context("Failed to set main window size")?;
+
+        Ok(Some(size))
     }
 
     /// Moves the window to `position`, unless a window of `size` placed there would not intersect
