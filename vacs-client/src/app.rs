@@ -360,6 +360,7 @@ impl Default for MiniModeConfig {
     }
 }
 
+/// Arrangement of the mini mode window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[expect(

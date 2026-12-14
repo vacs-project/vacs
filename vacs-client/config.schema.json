@@ -824,6 +824,7 @@
       "additionalProperties": false
     },
     "MiniModeLayout": {
+      "description": "Arrangement of the mini mode window.",
       "oneOf": [
         {
           "description": "The connection status indicator sits left of the call queue.",
