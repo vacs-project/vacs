@@ -6,15 +6,17 @@ import {invokeSafe, invokeStrict} from "../../error";
 import {getCurrentWindow} from "@tauri-apps/api/window";
 import Button from "../ui/Button";
 import {canAcceptIncomingCall, useCallStore} from "../../stores/call-store";
-import {CallDisplayCall, incomingOtherPartyCount, otherPartyCount} from "../../types/call";
+import {Call, CallDisplayCall} from "../../types/call";
 import {useSettingsStore} from "../../stores/settings-store";
 import {getCallStateColors} from "../../utils/call-state-colors";
 import clsx from "clsx";
 import {useBlinkStore} from "../../stores/blink-store";
-import {CallId, ClientId} from "../../types/generic";
-import {ComponentChild} from "preact";
+import {CallId} from "../../types/generic";
 import {useAuthStore} from "../../stores/auth-store";
 import MarqueeText from "../ui/MarqueeText";
+import {useProfileStationKeys} from "../../stores/profile-store";
+import {useClientsStore} from "../../stores/clients-store";
+import {callDisplayLabel, incomingCallLabel} from "../../utils/call-label";
 
 // TODO: maybe move onmouseup/down/move logic into a hook?
 
@@ -91,19 +93,17 @@ function MiniModeQueueButton({index}: {index: number}) {
     const callDisplay = useCallStore(state => state.callDisplay);
     const incomingCalls = useCallStore(state => state.incomingCalls);
     const cid = useAuthStore(state => state.cid);
+    const stationKeys = useProfileStationKeys();
+    const clients = useClientsStore(state => state.clients);
     const enablePrio = useSettingsStore(state => state.callConfig.enablePriorityCalls);
     const endActiveCallOnAccept = useSettingsStore(state => state.callConfig.endActiveCallOnAccept);
     const {endCall, dismissRejectedCall, dismissErrorCall} = useCallStore(state => state.actions);
 
     // TODO: Maybe we don't want to jump [1] to [0] if both are incoming and [1] is answered
-    const call =
-        index === 0
-            ? (callDisplay?.call ?? incomingCalls[0])
-            : incomingCalls[callDisplay !== undefined ? 0 : 1];
-
     const isCallDisplay = index === 0 && callDisplay !== undefined;
+    const call: Call | undefined = incomingCalls[callDisplay !== undefined ? index - 1 : index];
 
-    if (call !== undefined) {
+    if (isCallDisplay || call !== undefined) {
         if (isCallDisplay) {
             const handleCallDisplayClick = async (call: CallDisplayCall) => {
                 if (callDisplay?.type === "accepted" || callDisplay?.type === "outgoing") {
@@ -143,7 +143,11 @@ function MiniModeQueueButton({index}: {index: number}) {
                     )}
                 >
                     <p className="w-full">
-                        <MarqueeText>{callDisplayLabel(callDisplay.call, cid)}</MarqueeText>
+                        <MarqueeText>
+                            {callDisplayLabel(callDisplay.call, cid, stationKeys, clients).join(
+                                " ",
+                            )}
+                        </MarqueeText>
                     </p>
                 </Button>
             );
@@ -176,9 +180,7 @@ function MiniModeQueueButton({index}: {index: number}) {
                 >
                     <p className="w-full">
                         <MarqueeText>
-                            {incomingOtherPartyCount(call) > 1
-                                ? "CONF"
-                                : (call.source.positionId ?? call.source.clientId)}
+                            {incomingCallLabel(call, stationKeys, clients).join(" ")}
                         </MarqueeText>
                     </p>
                 </Button>
@@ -187,20 +189,6 @@ function MiniModeQueueButton({index}: {index: number}) {
     } else {
         return <div className="w-32 h-9 border rounded-md"></div>;
     }
-}
-
-function callDisplayLabel(call: CallDisplayCall, cid: ClientId | undefined): ComponentChild {
-    return "B1";
-
-    if (otherPartyCount(call) >= 2) {
-        return "CONF";
-    }
-
-    if (call.source.clientId === cid) {
-        return call.target.station ?? call.target.position ?? call.target.client;
-    }
-
-    return call.source.positionId ?? call.source.clientId;
 }
 
 export default MiniMode;

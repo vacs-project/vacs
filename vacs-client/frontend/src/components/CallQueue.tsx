@@ -3,19 +3,16 @@ import {canAcceptIncomingCall, someConnectionState, useCallStore} from "../store
 import {invokeSafe, invokeStrict} from "../error.ts";
 import unplug from "../assets/unplug.svg";
 import volumeMute from "../assets/volume-mute.svg";
-import {Call, CallDisplayCall, incomingOtherPartyCount, otherPartyCount} from "../types/call.ts";
+import {Call, CallDisplayCall} from "../types/call.ts";
 import {useProfileStationKeys} from "../stores/profile-store.ts";
-import {DirectAccessKey} from "../types/profile.ts";
-import {ComponentChild} from "preact";
-import {ClientId, PositionId, StationId} from "../types/generic.ts";
 import {useAuthStore} from "../stores/auth-store.ts";
-import {ClientInfo, splitDisplayName} from "../types/client.ts";
 import {clsx} from "clsx";
 import ButtonLabel from "./ui/ButtonLabel.tsx";
 import {useClientsStore} from "../stores/clients-store.ts";
 import {useSettingsStore} from "../stores/settings-store.ts";
 import {getCallStateColors} from "../utils/call-state-colors.ts";
 import {useBlinkStore} from "../stores/blink-store.ts";
+import {callDisplayLabel, incomingCallLabel} from "../utils/call-label.ts";
 
 function CallQueue() {
     const blink = useBlinkStore(state => state.blink);
@@ -89,7 +86,9 @@ function CallQueue() {
                             cdColor === "gray" ? "p-1.5" : "p-[calc(0.375rem+1px)]",
                         )}
                     >
-                        {callDisplayLabel(callDisplay.call, cid, stationKeys, clients)}
+                        <ButtonLabel
+                            label={callDisplayLabel(callDisplay.call, cid, stationKeys, clients)}
+                        />
                     </Button>
                 </div>
             ) : (
@@ -119,15 +118,7 @@ function CallQueue() {
                         )}
                         onClick={() => handleAnswerKeyClick(call)}
                     >
-                        {incomingOtherPartyCount(call) > 1
-                            ? "CONF"
-                            : callLabel(
-                                  call.source.stationId,
-                                  call.source.positionId,
-                                  call.source.clientId,
-                                  stationKeys,
-                                  clients,
-                              )}
+                        <ButtonLabel label={incomingCallLabel(call, stationKeys, clients)} />
                     </Button>
                 );
             })}
@@ -135,70 +126,6 @@ function CallQueue() {
                 <div key={idx} className="w-full h-16 shrink-0 border rounded-md"></div>
             ))}
         </div>
-    );
-}
-
-function callDisplayLabel(
-    call: CallDisplayCall,
-    cid: ClientId | undefined,
-    stationKeys: DirectAccessKey[],
-    clients: ClientInfo[],
-): ComponentChild {
-    if (otherPartyCount(call) >= 2) {
-        return "CONF";
-    }
-
-    if (call.source.clientId === cid) {
-        return callLabel(
-            call.target.station,
-            call.target.position,
-            call.target.client,
-            stationKeys,
-            clients,
-        );
-    }
-
-    return callLabel(
-        call.source.stationId,
-        call.source.positionId,
-        call.source.clientId,
-        stationKeys,
-        clients,
-    );
-}
-
-const callLabel = (
-    stationId: StationId | undefined,
-    positionId: PositionId | undefined,
-    clientId: ClientId | undefined,
-    stationKeys: DirectAccessKey[],
-    clients: ClientInfo[],
-): ComponentChild => {
-    if (stationId !== undefined) {
-        const station = stationKeys.find(key => key.stationId === stationId);
-        if (station !== undefined) {
-            return <ButtonLabel label={station.label} />;
-        }
-        return callsignLabel(stationId);
-    } else if (positionId !== undefined) {
-        return callsignLabel(positionId);
-    }
-    return callsignLabel(
-        clientId !== undefined
-            ? (clients.find(client => client.id === clientId)?.displayName ?? clientId)
-            : "",
-    );
-};
-
-function callsignLabel(name: string): ComponentChild {
-    const [stationName, stationType] = splitDisplayName(name);
-    return (
-        <>
-            <p className="max-w-full truncate" title={name}>
-                {stationName}
-            </p>
-            {stationType !== "" && <p>{stationType}</p>}
-        </>
     );
 }
 
