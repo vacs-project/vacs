@@ -9,11 +9,12 @@ const {invoke, listen} = vi.hoisted(() => ({
 
 vi.mock("../../src/transport", () => ({invoke, listen, isTauri: false, isRemote: () => true}));
 
-import {cleanup, render, screen} from "@testing-library/preact";
+import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/preact";
 import CallQueue from "../../src/components/CallQueue.tsx";
 import {CallDisplay, ConnectionState, useCallStore} from "../../src/stores/call-store.ts";
 import type {CallId, ClientId, StationId} from "../../src/types/generic.ts";
-import {makeTestCall, makeTestCallDisplay} from "../util.ts";
+import {useErrorOverlayStore} from "../../src/stores/error-overlay-store.ts";
+import {flushMicrotasks, makeTestCall, makeTestCallDisplay} from "../util.ts";
 
 const SELF = "client0" as ClientId;
 const PEER = "client1" as ClientId;
@@ -27,6 +28,9 @@ function acceptedWithStates(self: ConnectionState, peer: ConnectionState): CallD
 
 afterEach(() => {
     cleanup();
+    vi.clearAllMocks();
+    invoke.mockImplementation(() => Promise.resolve(undefined));
+    useErrorOverlayStore.getState().close();
     useCallStore.getState().actions.reset();
 });
 
@@ -105,5 +109,68 @@ describe("CallQueue", () => {
 
         expect(screen.queryByText("CONF")).toBeNull();
         expect(screen.getByText("station0")).not.toBeNull();
+    });
+
+    it("ends an accepted call and clears the display when its button is clicked", async () => {
+        useCallStore.setState({
+            callDisplay: makeTestCallDisplay("accepted", {
+                callId: "call7" as CallId,
+                invitedTargets: [],
+            }),
+        });
+        render(<CallQueue />);
+
+        fireEvent.click(screen.getByText("station0"));
+
+        await waitFor(() => expect(useCallStore.getState().callDisplay).toBeUndefined());
+        expect(invoke).toHaveBeenCalledWith("signaling_end_call", {callId: "call7"});
+    });
+
+    it("keeps the call display when ending the call fails", async () => {
+        invoke.mockImplementation(cmd =>
+            cmd === "signaling_end_call" ? Promise.reject(new Error("boom")) : Promise.resolve(),
+        );
+        useCallStore.setState({
+            callDisplay: makeTestCallDisplay("accepted", {invitedTargets: []}),
+        });
+        render(<CallQueue />);
+
+        fireEvent.click(screen.getByText("station0"));
+
+        await waitFor(() =>
+            expect(invoke).toHaveBeenCalledWith("signaling_end_call", {callId: "call0"}),
+        );
+        await flushMicrotasks();
+        expect(useCallStore.getState().callDisplay).toBeDefined();
+        expect(screen.getByText("station0")).not.toBeNull();
+    });
+
+    it("titles the first callsign line with the full callsign and leaves the second untitled", () => {
+        useCallStore.setState({
+            callDisplay: makeTestCallDisplay("accepted", {
+                invitedTargets: [],
+                source: {clientId: PEER, stationId: "LOWW_TWR" as StationId},
+            }),
+        });
+
+        render(<CallQueue />);
+
+        expect(screen.getByText("LOWW").getAttribute("title")).toBe("LOWW_TWR");
+        expect(screen.getByText("TWR").hasAttribute("title")).toBe(false);
+    });
+
+    it("renders CONF as bare text without a paragraph or title", () => {
+        useCallStore.setState({
+            callDisplay: makeTestCallDisplay("accepted", {
+                invitedTargets: [{station: "station2" as StationId}],
+            }),
+        });
+
+        render(<CallQueue />);
+
+        const conf = screen.getByText("CONF");
+        expect(conf.tagName).toBe("BUTTON");
+        expect(conf.querySelector("p")).toBeNull();
+        expect(conf.hasAttribute("title")).toBe(false);
     });
 });

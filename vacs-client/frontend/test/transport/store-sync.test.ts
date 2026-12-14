@@ -91,7 +91,10 @@ const CALL_LIST_ITEM: CallListItem = {
 
 describe("store sync", () => {
     afterEach(() => {
-        useSettingsStore.setState({playbackEnabled: false});
+        useSettingsStore.setState({
+            playbackEnabled: false,
+            miniModeConfig: {layout: "IndicatorLeft", marqueeEnabled: true},
+        });
         usePlaybackStore.setState({status: undefined});
         vi.clearAllMocks();
         useCallStore.getState().actions.reset();
@@ -160,6 +163,61 @@ describe("store sync", () => {
 
         expect(useSettingsStore.getState().playbackEnabled).toBe(true);
         expect(invoke).not.toHaveBeenCalledWith("remote_broadcast_store_sync", expect.anything());
+
+        teardown();
+    });
+
+    it("applies an inbound miniModeConfig without echoing it back", async () => {
+        const teardown = setupStoreSync();
+        await flushMicrotasks();
+        invoke.mockClear();
+
+        const settings = useSettingsStore.getState();
+        findStoreSyncCallback()({
+            payload: {
+                store: "settings",
+                sourceId: "other",
+                state: {
+                    callConfig: settings.callConfig,
+                    selectedClientPageConfig: settings.selectedClientPageConfig,
+                    clockMode: settings.clockMode,
+                    cplMode: settings.cplMode,
+                    transmitConfig: settings.transmitConfig,
+                    radioConfig: settings.radioConfig,
+                    playbackEnabled: settings.playbackEnabled,
+                    scrollCueArrowsEnabled: settings.scrollCueArrowsEnabled,
+                    miniModeConfig: {layout: "IndicatorOnly", marqueeEnabled: false},
+                },
+            },
+        });
+
+        expect(useSettingsStore.getState().miniModeConfig).toEqual({
+            layout: "IndicatorOnly",
+            marqueeEnabled: false,
+        });
+        expect(invoke).not.toHaveBeenCalledWith("remote_broadcast_store_sync", expect.anything());
+
+        teardown();
+    });
+
+    it("broadcasts a local miniModeConfig change", async () => {
+        const teardown = setupStoreSync();
+        await flushMicrotasks();
+        invoke.mockClear();
+
+        useSettingsStore
+            .getState()
+            .setMiniModeConfig({layout: "IndicatorRight", marqueeEnabled: false});
+
+        expect(invoke).toHaveBeenCalledWith(
+            "remote_broadcast_store_sync",
+            expect.objectContaining({
+                store: "settings",
+                state: expect.objectContaining({
+                    miniModeConfig: {layout: "IndicatorRight", marqueeEnabled: false},
+                }),
+            }),
+        );
 
         teardown();
     });
