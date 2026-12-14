@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.1.0](https://github.com/vacs-project/vacs/compare/vacs-client-v3.0.1...vacs-client-v3.1.0) (2026-12-14)
+
+
+### Features
+
+* add predefined conference keys ([#1383](https://github.com/vacs-project/vacs/issues/1383)) ([6d72535](https://github.com/vacs-project/vacs/commit/6d72535e77172357f42cfdcc3f2ce5ca8d4869ca))
+* **vacs-client:** mark hidden content on radio and DA pages ([#1425](https://github.com/vacs-project/vacs/issues/1425)) ([f4d096e](https://github.com/vacs-project/vacs/commit/f4d096e7793af9b1f63c382c884b979a9c72ec33))
+* **vacs-client:** size the mixed view from profile column settings ([#1426](https://github.com/vacs-project/vacs/issues/1426)) ([429f3e0](https://github.com/vacs-project/vacs/commit/429f3e08742314442b58893b14c6c877fbd20864))
+
+
+### Bug Fixes
+
+* **vacs-client:** fall back to another audio device when the selected one fails to start ([#1472](https://github.com/vacs-project/vacs/issues/1472)) ([ca21ebf](https://github.com/vacs-project/vacs/commit/ca21ebf1c306a61eaee797029cffde8a646beaa2))
+* **vacs-client:** set the startup auth state from the session check result ([#1481](https://github.com/vacs-project/vacs/issues/1481)) ([a21ff1a](https://github.com/vacs-project/vacs/commit/a21ff1a3d525b5d3a6a798eb885d817dbaed632d))
+* **vacs-client:** stop playback when pressing END ([#1381](https://github.com/vacs-project/vacs/issues/1381)) ([71b7bf3](https://github.com/vacs-project/vacs/commit/71b7bf3a917484dce538a9bd22bd02d6a05a83ea))
+
 ## [3.0.1](https://github.com/vacs-project/vacs/compare/vacs-client-v3.0.0...vacs-client-v3.0.1) (2026-10-29)
 
 
