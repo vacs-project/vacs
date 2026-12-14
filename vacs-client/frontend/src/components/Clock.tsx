@@ -94,7 +94,8 @@ function Clock() {
             <div className="h-1/2 flex items-center justify-between">
                 <div className="h-full py-1.5 pl-0.5">
                     <ConnectionStatusIndicator
-                        onClick={async () => {
+                        onClick={e => {
+                            e.stopPropagation();
                             if (isTauri) {
                                 void invokeSafe("app_set_mini_mode_enabled", {enabled: true});
                                 document.body.style.backgroundColor = "transparent";
