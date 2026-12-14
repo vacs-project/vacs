@@ -280,6 +280,12 @@ export function reapRecordedApps(): void {
 
 async function retireInstance(instance: AppInstance): Promise<void> {
     const proc = owned.get(instance.name);
+    // A spec that quit the app gracefully left an exited child, whose exit
+    // event has already fired and would never resolve the wait below.
+    if (proc !== undefined && (proc.exitCode !== null || proc.signalCode !== null)) {
+        owned.delete(instance.name);
+        return;
+    }
     if (proc !== undefined) {
         const exited = new Promise<void>(resolve => proc.once("exit", () => resolve()));
         if (proc.pid !== undefined) {
