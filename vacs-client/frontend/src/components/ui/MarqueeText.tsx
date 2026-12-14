@@ -7,15 +7,17 @@ const ELLIPSIS = "…";
 
 type MarqueeTextProps = {
     children: ComponentChildren;
-    // When false, text that doesn't fit is cut off with an ellipsis instead of sliding.
+    /** When false, text that doesn't fit is cut off with an ellipsis instead of sliding. */
     enabled?: boolean;
 };
 
-// Renders its children on a single line. If they don't fit, a window as many letters wide as fit
-// into the container slides over the text one letter at a time until its end is visible, rests,
-// slides back and rests again. On each side on which the text continues, the window's outermost
-// letter is shown as an ellipsis. Hovering shows the full text as a title. Assumes a monospace
-// font.
+/**
+ * Renders its children on a single line. If they don't fit, a window as many letters wide as fit
+ * into the container slides over the text one letter at a time until its end is visible, rests,
+ * slides back and rests again. On each side on which the text continues, the window's outermost
+ * letter is shown as an ellipsis. Hovering shows the full text as a title. Assumes a monospace
+ * font.
+ */
 function MarqueeText({children, enabled = true}: MarqueeTextProps) {
     const text =
         typeof children === "string" || typeof children === "number" ? String(children) : undefined;
@@ -84,8 +86,10 @@ function MarqueeText({children, enabled = true}: MarqueeTextProps) {
     );
 }
 
-// Returns what the label shows at each position of a window `capacity` letters wide, sliding over
-// the text one letter at a time, from its start to its end. Empty if the whole text fits.
+/**
+ * Returns what the label shows at each position of a window `capacity` letters wide, sliding over
+ * the text one letter at a time, from its start to its end. Empty if the whole text fits.
+ */
 function buildFrames(text: string, capacity: number): string[] {
     if (text.length <= capacity || capacity < 3) return [];
 
