@@ -13,9 +13,11 @@ function MiniMode() {
             style={{borderRadius: "inherit"}}
             data-tauri-drag-region
             onMouseDown={e => {
+                if (e.button != 0) return;
                 mouseDownPositionRef.current = [e.screenX, e.screenY];
             }}
-            onMouseUp={() => {
+            onMouseUp={e => {
+                if (e.button != 0) return;
                 mouseDownPositionRef.current = undefined;
             }}
         >
@@ -23,6 +25,7 @@ function MiniMode() {
                 className="scale-150 cursor-pointer"
                 tauriDragRegion={true}
                 onMouseUp={async e => {
+                    if (e.button != 0) return;
                     e.stopPropagation();
 
                     if (
