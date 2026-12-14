@@ -5,7 +5,7 @@ import {invokeSafe, invokeStrict} from "../error.ts";
 import {useAsyncDebounce} from "../hooks/debounce-hook.ts";
 import {ClockMode} from "../types/settings.ts";
 import {isTauri} from "../transport/types.ts";
-import {useMinimodeStore} from "../stores/minimode-store.ts";
+import {useMiniModeStore} from "../stores/mini-mode-store.ts";
 
 type TimeState = {
     hours: string;
@@ -99,7 +99,7 @@ function Clock() {
                                 void invokeSafe("app_set_mini_mode_enabled", {enabled: true});
                                 document.body.style.backgroundColor = "transparent";
                                 document.getElementById("root")!.style.borderRadius = "0.5rem";
-                                useMinimodeStore.getState().setEnabled(enabled => !enabled);
+                                useMiniModeStore.getState().setEnabled(enabled => !enabled);
                             }
                         }}
                     />

@@ -33,11 +33,11 @@ import {setupPlaybackListener} from "./listeners/playback-listener.ts";
 import Router from "./pages/Router.tsx";
 import PageTabs from "./components/PageTabs.tsx";
 import PageCycleButton from "./components/ui/PageCycleButton.tsx";
-import {useMinimodeStore} from "./stores/minimode-store.ts";
+import {useMiniModeStore} from "./stores/mini-mode-store.ts";
 import MiniMode from "./components/minimode/MiniMode.tsx";
 
 function App() {
-    const minimodeEnabled = useMinimodeStore(state => state.enabled);
+    const miniModeEnabled = useMiniModeStore(state => state.enabled);
 
     const connected = useConnectionStore(state => state.connectionState === "connected");
     const testing = useConnectionStore(state => state.connectionState === "test");
@@ -74,7 +74,7 @@ function App() {
         };
     }, []);
 
-    return minimodeEnabled ? (
+    return miniModeEnabled ? (
         <MiniMode />
     ) : (
         <div className="h-full flex flex-col">

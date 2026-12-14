@@ -1,5 +1,5 @@
 import {TargetedMouseEvent} from "preact";
-import {useMinimodeStore} from "../../stores/minimode-store";
+import {useMiniModeStore} from "../../stores/mini-mode-store";
 import {isTauri} from "../../transport";
 import ConnectionStatusIndicator from "../ui/ConnectionStatusIndicator";
 import {invokeSafe} from "../../error";
@@ -14,7 +14,7 @@ async function exitMiniMode() {
     await invokeSafe("app_set_mini_mode_enabled", {enabled: false});
     document.body.style.backgroundColor = "";
     document.getElementById("root")!.style.borderRadius = "";
-    useMinimodeStore.getState().setEnabled(enabled => !enabled);
+    useMiniModeStore.getState().setEnabled(enabled => !enabled);
 }
 
 function MiniMode() {
