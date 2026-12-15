@@ -877,6 +877,17 @@ async fn wait_for_window_size(window: &WebviewWindow, size: PhysicalSize<u32>) {
     log::debug!("Window did not report the requested size {size:?} in time");
 }
 
+fn set_default_window_size(
+    app: &AppHandle,
+    window: &WebviewWindow,
+) -> Result<PhysicalSize<u32>, Error> {
+    let size = ClientConfig::default_window_size(app)?;
+    window
+        .set_size(size)
+        .context("Failed to set default main window size")?;
+    Ok(size)
+}
+
 /// Fixes the window to `size`. The max size is cleared first, so a min size larger than the
 /// current max size is never set when switching to a larger mini mode layout.
 fn lock_mini_mode_window_size(window: &WebviewWindow, size: LogicalSize<f64>) -> Result<(), Error> {
@@ -1027,15 +1038,20 @@ async fn set_mini_mode_enabled(
         window
             .set_max_size(None::<PhysicalSize<u32>>)
             .context("Failed to clear mini mode max size")?;
-        let restored_size = client_config
+
+        let restored_size = match client_config
             .restore_window_state(app)
-            .context("Failed to restore main window state")?;
+            .context("Failed to restore main window state")?
+        {
+            Some(size) => size,
+            // Without a saved size the window would keep the mini size, which the window manager
+            // then also restores when the user un-maximizes the window.
+            None => set_default_window_size(app, window)?,
+        };
 
         // GTK applies the size after this command returns. Until then, entering mini mode again
         // would save the mini window size as the main window size.
-        if let Some(restored_size) = restored_size {
-            wait_for_window_size(window, restored_size).await;
-        }
+        wait_for_window_size(window, restored_size).await;
 
         if client_config.fullscreen {
             window
