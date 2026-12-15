@@ -93,7 +93,9 @@ fn run_listener(
         let (conn, screen_num) =
             x11rb::connect(None).map_err(|err| format!("Failed to connect to X server: {err}"))?;
 
-        conn.xinput_xi_query_version(2, 0)
+        // The server delivers raw events while another client grabs the keyboard, such as an open
+        // menu, only to clients that announce XInput 2.1 or later.
+        conn.xinput_xi_query_version(2, 2)
             .map_err(|err| format!("Failed to query XInput version: {err}"))?
             .reply()
             .map_err(|err| format!("XInput2 is not supported by the X server: {err}"))?;
