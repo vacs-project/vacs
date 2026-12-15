@@ -17,7 +17,7 @@ import EndButton from "./components/ui/EndButton.tsx";
 import {setupWebrtcListeners} from "./listeners/webrtc-listener.ts";
 import {setupStoreSync} from "./transport/store-sync.ts";
 import UpdateOverlay from "./components/overlays/UpdateOverlay.tsx";
-import {fetchCapabilities} from "./stores/capabilities-store.ts";
+import {fetchCapabilities, useCapabilitiesStore} from "./stores/capabilities-store.ts";
 import RadioButton from "./components/ui/RadioButton.tsx";
 import ConnectionTerminateOverlay from "./components/overlays/ConnectionTerminateOverlay.tsx";
 import {useConnectionStore} from "./stores/connection-store.ts";
@@ -39,6 +39,8 @@ import MiniMode from "./components/minimode/MiniMode.tsx";
 
 function App() {
     const miniModeEnabled = useMiniModeStore(state => state.enabled);
+    // Linux windows are not transparent, so rounded corners would show black outside the curve.
+    const roundedMiniMode = useCapabilitiesStore(state => !state.platform.startsWith("Linux"));
 
     const connected = useConnectionStore(state => state.connectionState === "connected");
     const testing = useConnectionStore(state => state.connectionState === "test");
@@ -80,8 +82,9 @@ function App() {
     useEffect(() => {
         document.body.style.backgroundColor = miniModeEnabled ? "transparent" : "";
         const root = document.getElementById("root");
-        if (root !== null) root.style.borderRadius = miniModeEnabled ? "0.5rem" : "";
-    }, [miniModeEnabled]);
+        if (root !== null)
+            root.style.borderRadius = miniModeEnabled && roundedMiniMode ? "0.5rem" : "";
+    }, [miniModeEnabled, roundedMiniMode]);
 
     return miniModeEnabled ? (
         <MiniMode />
