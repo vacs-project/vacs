@@ -36,8 +36,9 @@ export function enterMiniMode() {
     if (!isTauri || useMiniModeStore.getState().enabled) return;
     if (selectAutoExitOverlayVisible() || useUpdateStore.getState().overlayVisible) return;
 
-    void invokeSafe("app_set_mini_mode_enabled", {enabled: true});
+    // The mini layout must render before the window shrinks, or the main layout flashes in it.
     useMiniModeStore.getState().setEnabled(true);
+    void invokeSafe("app_set_mini_mode_enabled", {enabled: true});
 }
 
 export function toggleMiniMode() {

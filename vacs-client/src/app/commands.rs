@@ -912,8 +912,6 @@ async fn set_mini_mode_enabled(
     window: &WebviewWindow,
     enabled: bool,
 ) -> Result<(), Error> {
-    // TODO: DropGuard to cleanup already applied window mutations?
-
     // mini_mode is committed only after the window changes, so a second call must wait for the
     // first instead of returning early on the stale state.
     static TRANSITION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

@@ -18,7 +18,11 @@ vi.mock("../../src/transport", () => ({
     isRemote: () => !transport.isTauri,
 }));
 
-import {setupMiniModeListener, useLeaveMiniModeOnOverlay} from "../../src/hooks/mini-mode-hook.ts";
+import {
+    enterMiniMode,
+    setupMiniModeListener,
+    useLeaveMiniModeOnOverlay,
+} from "../../src/hooks/mini-mode-hook.ts";
 import {useMiniModeStore} from "../../src/stores/mini-mode-store.ts";
 import {useErrorOverlayStore} from "../../src/stores/error-overlay-store.ts";
 import {useConnectionStore} from "../../src/stores/connection-store.ts";
@@ -101,6 +105,19 @@ describe("useLeaveMiniModeOnOverlay", () => {
 
         await Promise.resolve();
         expect(leaveCalls()).toHaveLength(0);
+    });
+});
+
+describe("enterMiniMode", () => {
+    it("renders the mini layout before the window shrinks", () => {
+        let enabledWhenInvoked: boolean | undefined;
+        invoke.mockImplementationOnce(async () => {
+            enabledWhenInvoked = useMiniModeStore.getState().enabled;
+        });
+
+        enterMiniMode();
+
+        expect(enabledWhenInvoked).toBe(true);
     });
 });
 
