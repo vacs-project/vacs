@@ -874,7 +874,7 @@ async fn wait_for_window_size(window: &WebviewWindow, size: PhysicalSize<u32>) {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    log::debug!("Window did not report the restored size {size:?} in time");
+    log::debug!("Window did not report the requested size {size:?} in time");
 }
 
 /// Fixes the window to `size`. The max size is cleared first, so a min size larger than the
@@ -1007,12 +1007,19 @@ async fn set_mini_mode_enabled(
 
     if enabled {
         let size = client_config.mini_mode.layout.window_size();
+        lock_mini_mode_window_size(window, size)?;
+
+        // X11 window managers keep a moved window on screen at the size they know, so a main
+        // window moved near an edge is pushed back. GTK resizes after this returns.
         if let Some(mini_mode_position) = client_config.mini_mode.position {
+            let scale_factor = window
+                .scale_factor()
+                .context("Failed to get window scale factor")?;
+            wait_for_window_size(window, size.to_physical(scale_factor)).await;
+
             ClientConfig::set_window_position(mini_mode_position, size, app)
                 .context("Failed to set mini mode position")?;
         }
-
-        lock_mini_mode_window_size(window, size)?;
     } else {
         window
             .set_min_size(None::<PhysicalSize<u32>>)
