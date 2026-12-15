@@ -1,25 +1,39 @@
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, renderHook, waitFor} from "@testing-library/preact";
 
-const {invoke, listen} = vi.hoisted(() => ({
+const {invoke, listen, transport} = vi.hoisted(() => ({
     invoke: vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>(() =>
         Promise.resolve(undefined),
     ),
     listen: vi.fn<() => Promise<() => void>>(() => Promise.resolve(() => {})),
+    transport: {isTauri: true},
 }));
 
-vi.mock("../../src/transport", () => ({invoke, listen, isTauri: true, isRemote: () => false}));
+vi.mock("../../src/transport", () => ({
+    invoke,
+    listen,
+    get isTauri() {
+        return transport.isTauri;
+    },
+    isRemote: () => !transport.isTauri,
+}));
 
-import {useLeaveMiniModeOnOverlay} from "../../src/hooks/mini-mode-hook.ts";
+import {setupMiniModeListener, useLeaveMiniModeOnOverlay} from "../../src/hooks/mini-mode-hook.ts";
 import {useMiniModeStore} from "../../src/stores/mini-mode-store.ts";
 import {useErrorOverlayStore} from "../../src/stores/error-overlay-store.ts";
 import {useConnectionStore} from "../../src/stores/connection-store.ts";
+import {useUpdateStore} from "../../src/stores/update-store.ts";
 import {PositionId} from "../../src/types/generic.ts";
 
 const leaveCalls = () =>
     invoke.mock.calls.filter(
         ([cmd, args]) => cmd === "app_set_mini_mode_enabled" && args?.enabled === false,
     );
+
+beforeEach(() => {
+    transport.isTauri = true;
+    useUpdateStore.getState().actions.closeOverlay();
+});
 
 afterEach(() => {
     cleanup();
@@ -87,5 +101,63 @@ describe("useLeaveMiniModeOnOverlay", () => {
 
         await Promise.resolve();
         expect(leaveCalls()).toHaveLength(0);
+    });
+});
+
+describe("setupMiniModeListener", () => {
+    const toggle = () => {
+        const call = listen.mock.calls.find(
+            (c: unknown[]) => c[0] === "app:toggle-mini-mode",
+        ) as unknown as [string, () => void] | undefined;
+        if (call === undefined) throw new Error("app:toggle-mini-mode was never registered");
+        call[1]();
+    };
+    const calls = (enabled: boolean) =>
+        invoke.mock.calls.filter(
+            ([cmd, args]) => cmd === "app_set_mini_mode_enabled" && args?.enabled === enabled,
+        );
+
+    it("enters mini mode on the first toggle and leaves it on the second", async () => {
+        setupMiniModeListener();
+
+        toggle();
+        await waitFor(() => expect(useMiniModeStore.getState().enabled).toBe(true));
+        expect(calls(true)).toHaveLength(1);
+
+        toggle();
+        await waitFor(() => expect(useMiniModeStore.getState().enabled).toBe(false));
+        expect(calls(false)).toHaveLength(1);
+    });
+
+    it("ignores the toggle while an error overlay is open", async () => {
+        useErrorOverlayStore
+            .getState()
+            .open({title: "Call failed", detail: "", isNonCritical: false});
+        setupMiniModeListener();
+
+        toggle();
+        await Promise.resolve();
+
+        expect(useMiniModeStore.getState().enabled).toBe(false);
+        expect(invoke.mock.calls.map(c => c[0])).not.toContain("app_set_mini_mode_enabled");
+    });
+
+    it("ignores the toggle while the update overlay is open", async () => {
+        useUpdateStore.getState().actions.openMandatoryDialog();
+        setupMiniModeListener();
+
+        toggle();
+        await Promise.resolve();
+
+        expect(useMiniModeStore.getState().enabled).toBe(false);
+        expect(invoke.mock.calls.map(c => c[0])).not.toContain("app_set_mini_mode_enabled");
+    });
+
+    it("does not listen for the toggle outside the desktop client", () => {
+        transport.isTauri = false;
+
+        setupMiniModeListener();
+
+        expect(listen).not.toHaveBeenCalled();
     });
 });

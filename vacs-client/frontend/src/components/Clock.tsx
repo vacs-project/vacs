@@ -1,11 +1,10 @@
 import {useEffect, useRef, useState} from "preact/hooks";
 import ConnectionStatusIndicator from "./ui/ConnectionStatusIndicator.tsx";
 import {useSettingsStore} from "../stores/settings-store.ts";
-import {invokeSafe, invokeStrict} from "../error.ts";
+import {invokeStrict} from "../error.ts";
 import {useAsyncDebounce} from "../hooks/debounce-hook.ts";
 import {ClockMode} from "../types/settings.ts";
-import {isTauri} from "../transport";
-import {useMiniModeStore} from "../stores/mini-mode-store.ts";
+import {enterMiniMode} from "../hooks/mini-mode-hook.ts";
 
 type TimeState = {
     hours: string;
@@ -75,10 +74,7 @@ function Clock() {
 
     const handleIndicatorClick = (e: MouseEvent) => {
         e.stopPropagation();
-        if (!isTauri || useMiniModeStore.getState().enabled) return;
-
-        void invokeSafe("app_set_mini_mode_enabled", {enabled: true});
-        useMiniModeStore.getState().setEnabled(true);
+        enterMiniMode();
     };
 
     const title =

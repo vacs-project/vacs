@@ -1,6 +1,7 @@
 use crate::app::state::AppState;
 use crate::app::state::signaling::AppStateSignalingExt;
 use crate::app::state::webrtc::refresh_ice_config;
+use crate::app::window::WindowProvider;
 use crate::audio::manager::AudioManagerHandle;
 use crate::error::Error;
 use crate::keybinds::joystick::JoystickServiceHandle;
@@ -35,6 +36,7 @@ pub struct KeybindEngine {
     end_call_trigger: Option<Trigger>,
     toggle_radio_prio_trigger: Option<Trigger>,
     say_again_trigger: Option<Trigger>,
+    toggle_mini_mode_trigger: Option<Trigger>,
     app: AppHandle,
     listener: RwLock<Option<DynKeybindListener>>,
     rx_task: Option<JoinHandle<()>>,
@@ -76,6 +78,7 @@ impl KeybindEngine {
             end_call_trigger: Self::select_end_call_trigger(control_config),
             toggle_radio_prio_trigger: Self::select_toggle_radio_prio_trigger(control_config),
             say_again_trigger: Self::select_say_again_trigger(control_config),
+            toggle_mini_mode_trigger: Self::select_toggle_mini_mode_trigger(control_config),
             app,
             listener: RwLock::new(None),
             rx_task: None,
@@ -103,6 +106,7 @@ impl KeybindEngine {
             &self.end_call_trigger,
             &self.toggle_radio_prio_trigger,
             &self.say_again_trigger,
+            &self.toggle_mini_mode_trigger,
         ]
         .into_iter()
         .flatten()
@@ -116,7 +120,8 @@ impl KeybindEngine {
         let has_controls = self.accept_call_trigger.is_some()
             || self.end_call_trigger.is_some()
             || self.toggle_radio_prio_trigger.is_some()
-            || self.say_again_trigger.is_some();
+            || self.say_again_trigger.is_some()
+            || self.toggle_mini_mode_trigger.is_some();
 
         if self.call_trigger.is_none() && self.radio_trigger.is_none() && !has_controls {
             log::trace!(
@@ -251,6 +256,7 @@ impl KeybindEngine {
         self.end_call_trigger = Self::select_end_call_trigger(keybinds_config);
         self.toggle_radio_prio_trigger = Self::select_toggle_radio_prio_trigger(keybinds_config);
         self.say_again_trigger = Self::select_say_again_trigger(keybinds_config);
+        self.toggle_mini_mode_trigger = Self::select_toggle_mini_mode_trigger(keybinds_config);
 
         self.reset_input_state();
 
@@ -398,6 +404,7 @@ impl KeybindEngine {
         end_call: Option<&Trigger>,
         toggle_radio_prio: Option<&Trigger>,
         say_again: Option<&Trigger>,
+        toggle_mini_mode: Option<&Trigger>,
     ) {
         let is_accept = accept_call == Some(trigger);
         let is_end = end_call == Some(trigger);
@@ -473,6 +480,16 @@ impl KeybindEngine {
         } else if say_again == Some(trigger) {
             log::trace!("Say again key pressed");
             app.emit("playback:say-again", ()).ok();
+        } else if toggle_mini_mode == Some(trigger) {
+            if app
+                .window()
+                .is_ok_and(|window| window.is_minimized().unwrap_or(false))
+            {
+                log::trace!("Toggle mini mode key pressed while minimized, ignoring");
+            } else {
+                log::trace!("Toggle mini mode key pressed");
+                app.emit("app:toggle-mini-mode", ()).ok();
+            }
         }
     }
 
@@ -484,12 +501,14 @@ impl KeybindEngine {
         let end_call = self.end_call_trigger.clone();
         let toggle_radio_prio = self.toggle_radio_prio_trigger.clone();
         let say_again = self.say_again_trigger.clone();
+        let toggle_mini_mode = self.toggle_mini_mode_trigger.clone();
 
         if call_trigger.is_none()
             && accept_call.is_none()
             && end_call.is_none()
             && toggle_radio_prio.is_none()
             && say_again.is_none()
+            && toggle_mini_mode.is_none()
             && radio_trigger.is_none()
         {
             return;
@@ -522,6 +541,7 @@ impl KeybindEngine {
             let end_call = end_call.clone();
             let toggle_radio_prio = toggle_radio_prio.clone();
             let say_again = say_again.clone();
+            let toggle_mini_mode = toggle_mini_mode.clone();
             tauri::async_runtime::spawn(async move {
                 while let Some(trigger) = control_rx.recv().await {
                     Self::handle_control_event(
@@ -531,6 +551,7 @@ impl KeybindEngine {
                         end_call.as_ref(),
                         toggle_radio_prio.as_ref(),
                         say_again.as_ref(),
+                        toggle_mini_mode.as_ref(),
                     )
                     .await;
                 }
@@ -539,7 +560,7 @@ impl KeybindEngine {
 
         let handle = tauri::async_runtime::spawn(async move {
             log::debug!(
-                "Keybind engine starting: mode={mode:?}, transmit={call_trigger:?}, radio={radio_trigger:?}, accept_call={accept_call:?}, end_call={end_call:?}, say_again={say_again:?}",
+                "Keybind engine starting: mode={mode:?}, transmit={call_trigger:?}, radio={radio_trigger:?}, accept_call={accept_call:?}, end_call={end_call:?}, say_again={say_again:?}, toggle_mini_mode={toggle_mini_mode:?}",
             );
 
             let mut held_controls = HeldControls::new(&[
@@ -547,6 +568,7 @@ impl KeybindEngine {
                 end_call.as_ref(),
                 toggle_radio_prio.as_ref(),
                 say_again.as_ref(),
+                toggle_mini_mode.as_ref(),
             ]);
 
             loop {
@@ -683,6 +705,19 @@ impl KeybindEngine {
         }
 
         config.say_again.clone().map(Trigger::Input)
+    }
+
+    #[inline]
+    fn select_toggle_mini_mode_trigger(config: &KeybindsConfig) -> Option<Trigger> {
+        #[cfg(target_os = "linux")]
+        if matches!(Platform::get(), Platform::LinuxWayland) {
+            return compose_wayland_trigger(
+                Some(PortalAction::ToggleMiniMode),
+                &config.toggle_mini_mode,
+            );
+        }
+
+        config.toggle_mini_mode.clone().map(Trigger::Input)
     }
 
     #[inline]
@@ -1051,6 +1086,30 @@ mod tests {
         );
         assert_eq!(
             KeybindEngine::select_say_again_trigger(&KeybindsConfig::default()),
+            None
+        );
+    }
+
+    #[test]
+    fn toggle_mini_mode_trigger_follows_the_configured_input() {
+        let config = KeybindsConfig {
+            toggle_mini_mode: Some(InputCode::Key(keyboard_types::Code::F10)),
+            ..Default::default()
+        };
+        let trigger = KeybindEngine::select_toggle_mini_mode_trigger(&config);
+
+        #[cfg(target_os = "linux")]
+        if matches!(Platform::get(), Platform::LinuxWayland) {
+            assert_eq!(trigger, Some(Trigger::Portal(PortalAction::ToggleMiniMode)));
+            return;
+        }
+
+        assert_eq!(
+            trigger,
+            Some(Trigger::Input(InputCode::Key(keyboard_types::Code::F10)))
+        );
+        assert_eq!(
+            KeybindEngine::select_toggle_mini_mode_trigger(&KeybindsConfig::default()),
             None
         );
     }

@@ -21,11 +21,13 @@ import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library
 import Clock from "../../src/components/Clock.tsx";
 import {useMiniModeStore} from "../../src/stores/mini-mode-store.ts";
 import {useSettingsStore} from "../../src/stores/settings-store.ts";
+import {useUpdateStore} from "../../src/stores/update-store.ts";
 
 const invokedCommands = () => invoke.mock.calls.map(([cmd]) => cmd);
 
 beforeEach(() => {
     transport.isTauri = true;
+    useUpdateStore.getState().actions.closeOverlay();
 });
 
 afterEach(() => {

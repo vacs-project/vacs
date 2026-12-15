@@ -205,6 +205,7 @@ pub enum PortalAction {
     CallControl,
     ToggleRadioPrio,
     SayAgain,
+    ToggleMiniMode,
 }
 
 #[derive(Debug, Clone)]
@@ -255,6 +256,7 @@ pub enum Keybind {
     EndCall,
     ToggleRadioPrio,
     SayAgain,
+    ToggleMiniMode,
 }
 
 /// Parse an optional frontend key-code string (e.g. `"KeyA"`) into a [`Code`].
@@ -496,9 +498,9 @@ impl<'de> Deserialize<'de> for TransmitConfig {
 
 /// Configuration for generic call and playback control keybinds.
 ///
-/// These keybinds allow accepting and ending calls, toggling radio prio and replaying the last
-/// radio transmission without needing to use the UI and can be used independently of the transmit
-/// mode.
+/// These keybinds allow accepting and ending calls, toggling radio prio, replaying the last radio
+/// transmission and toggling mini mode without needing to use the UI and can be used independently
+/// of the transmit mode.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, Frontend)]
 #[cfg_attr(test, derive(schemars::JsonSchema), schemars(default))]
 pub struct KeybindsConfig {
@@ -510,6 +512,8 @@ pub struct KeybindsConfig {
     pub toggle_radio_prio: Option<InputCode>,
     /// Input binding to start or stop the SAY AGAIN replay.
     pub say_again: Option<InputCode>,
+    /// Input binding to toggle mini mode.
+    pub toggle_mini_mode: Option<InputCode>,
 }
 
 #[cfg(test)]
@@ -627,6 +631,18 @@ mod tests {
         let config: KeybindsConfig = toml::from_str(toml).unwrap();
         assert_eq!(config.accept_call, Some(InputCode::Key(Code::F1)));
         assert_eq!(config.say_again, None);
+    }
+
+    #[test]
+    fn keybinds_config_without_toggle_mini_mode_deserializes() {
+        let toml = r#"
+            accept_call = "F1"
+            say_again = "F2"
+        "#;
+
+        let config: KeybindsConfig = toml::from_str(toml).unwrap();
+        assert_eq!(config.say_again, Some(InputCode::Key(Code::F2)));
+        assert_eq!(config.toggle_mini_mode, None);
     }
 
     #[test]

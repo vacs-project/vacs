@@ -7,7 +7,8 @@ export type KeybindType =
     | "AcceptCall"
     | "EndCall"
     | "ToggleRadioPrio"
-    | "SayAgain";
+    | "SayAgain"
+    | "ToggleMiniMode";
 
 /// A joystick device identified by its stable SDL GUID. `name` is the
 /// last-seen device name, kept for display while the device is unplugged.
@@ -29,6 +30,7 @@ export type KeybindsConfig = {
     endCall: InputBinding | null;
     toggleRadioPrio: InputBinding | null;
     sayAgain: InputBinding | null;
+    toggleMiniMode: InputBinding | null;
 };
 
 export function callMicModeToKeybind(mode: CallMicMode): KeybindType | null {

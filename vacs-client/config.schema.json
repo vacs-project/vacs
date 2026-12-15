@@ -376,6 +376,7 @@
             "accept_call": null,
             "end_call": null,
             "say_again": null,
+            "toggle_mini_mode": null,
             "toggle_radio_prio": null
           }
         },
@@ -737,7 +738,7 @@
       "additionalProperties": false
     },
     "KeybindsConfig": {
-      "description": "Configuration for generic call and playback control keybinds.\n\nThese keybinds allow accepting and ending calls, toggling radio prio and replaying the last\nradio transmission without needing to use the UI and can be used independently of the transmit\nmode.",
+      "description": "Configuration for generic call and playback control keybinds.\n\nThese keybinds allow accepting and ending calls, toggling radio prio, replaying the last radio\ntransmission and toggling mini mode without needing to use the UI and can be used independently\nof the transmit mode.",
       "type": "object",
       "properties": {
         "accept_call": {
@@ -766,6 +767,18 @@
         },
         "say_again": {
           "description": "Input binding to start or stop the SAY AGAIN replay.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/InputCode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "toggle_mini_mode": {
+          "description": "Input binding to toggle mini mode.",
           "anyOf": [
             {
               "$ref": "#/definitions/InputCode"
