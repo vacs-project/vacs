@@ -1039,6 +1039,11 @@ async fn set_mini_mode_enabled(
             .set_max_size(None::<PhysicalSize<u32>>)
             .context("Failed to clear mini mode max size")?;
 
+        // GTK adds the shadow of its client-side decorations to a requested size only once the
+        // decorations are back, so restoring earlier grows the content by the shadow.
+        #[cfg(target_os = "linux")]
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
         let restored_size = match client_config
             .restore_window_state(app)
             .context("Failed to restore main window state")?
