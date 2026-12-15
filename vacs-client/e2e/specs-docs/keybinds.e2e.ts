@@ -48,6 +48,7 @@ const EXTERNAL_BINDINGS = {
     EndCall: "Ctrl+Alt+E",
     ToggleRadioPrio: "Ctrl+Alt+R",
     SayAgain: "Ctrl+Alt+S",
+    ToggleMiniMode: "Ctrl+Alt+N",
     PushToTalk: "Ctrl+Alt+T",
     PushToMute: "Ctrl+Alt+M",
     RadioPushToTalk: "Ctrl+Alt+P",
@@ -78,8 +79,18 @@ describe("Documentation screenshots: transmit and hotkeys", function () {
         // On the last row, because a badge below any other one lands on the
         // row underneath it and would read as marking that one.
         await annotate(clientA, [
-            {target: keyFieldSelector("SAY AGAIN"), badge: 1, place: "bottom-left", box: false},
-            {target: removeButtonSelector("SAY AGAIN"), badge: 2, place: "below", box: false},
+            {
+                target: keyFieldSelector("Toggle mini mode"),
+                badge: 1,
+                place: "bottom-left",
+                box: false,
+            },
+            {
+                target: removeButtonSelector("Toggle mini mode"),
+                badge: 2,
+                place: "below",
+                box: false,
+            },
         ]);
         await captureElement(clientA, dialog, "settings/HotkeysConfigPage.png");
         await clearAnnotations(clientA);

@@ -22,6 +22,7 @@ import {
     miniModeSlot,
     pressAndRelease,
     selectOption,
+    tauriApi,
     waitForCallColor,
     waitForEmptyMiniModeSlot,
     waitForMiniModeSlot,
@@ -152,6 +153,24 @@ async function moveWindow(app: WebdriverIO.Browser, x: number, y: number): Promi
     );
 }
 
+// The backend emits this event when the bound key is pressed; the harness
+// cannot press a global key, so it emits the event itself.
+async function pressToggleKey(times = 1): Promise<void> {
+    await tauriApi("clientA").execute(async (_tauri, times: number) => {
+        const emit = window.__TAURI__?.event?.emit;
+        if (emit === undefined) {
+            throw new Error("Global Tauri event API unavailable");
+        }
+        for (let i = 0; i < times; i++) {
+            await emit("app:toggle-mini-mode", null);
+        }
+    }, times);
+}
+
+async function settle(): Promise<void> {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+}
+
 const joinedByApp = (callId: string) => (msg: ServerMessage) =>
     msg.type === "callUpdate" &&
     msg.callId === callId &&
@@ -237,6 +256,40 @@ describe("Mini mode", function () {
         if (clockModeAfter !== clockMode) {
             throw new Error(`Entering the mini mode changed the clock mode to ${clockModeAfter}`);
         }
+    });
+
+    it("should switch to and from mini mode on the toggle keybind event", async () => {
+        const app = getClient("clientA");
+        const before = await windowState(app);
+
+        await pressToggleKey();
+        await miniMode(app).waitForDisplayed({
+            timeoutMsg: "The toggle key did not enter mini mode",
+        });
+        await waitForWindowSize(app, ...LAYOUT_SIZE.IndicatorLeft, "on entering with the key");
+
+        await pressToggleKey();
+        await miniMode(app).waitForExist({
+            reverse: true,
+            timeoutMsg: "The toggle key did not leave mini mode",
+        });
+        await mainModeIndicator(app).waitForDisplayed({
+            timeoutMsg: "The main layout did not return",
+        });
+        await waitForWindowSize(app, before.width, before.height, "on leaving with the key");
+    });
+
+    it("should end in the main window when the toggle key is pressed twice in quick succession", async () => {
+        const app = getClient("clientA");
+        const before = await windowState(app);
+
+        await pressToggleKey(2);
+        await settle();
+
+        if (await miniMode(app).isExisting()) {
+            throw new Error("The mini mode layout is rendered after two toggles");
+        }
+        await waitForWindowSize(app, before.width, before.height, "after two quick toggles");
     });
 
     it("should accept an incoming call from the mini window and end it there", async () => {
@@ -657,6 +710,29 @@ describe("Mini mode overlays", function () {
         if (await miniMode(app).isExisting()) {
             throw new Error("The mini mode layout is still rendered under the error overlay");
         }
+    });
+
+    it("should stay the main window when the toggle key is pressed under the error overlay", async () => {
+        const app = getClient("clientA");
+        const other = getClient("clientB");
+        await loginAndConnect(app, APP_CID);
+        const before = await windowState(app);
+
+        await authenticate(other, APP_CID);
+        await click(other, other.$("button=Connect"));
+        await other.$("p=Already connected").waitForDisplayed();
+        await click(other, other.$("button=Yes"));
+        await app
+            .$("p*=terminated by another client")
+            .waitForDisplayed({timeoutMsg: "The error overlay did not show"});
+
+        await pressToggleKey();
+        await settle();
+
+        if (await miniMode(app).isExisting()) {
+            throw new Error("The toggle key entered mini mode under the error overlay");
+        }
+        await waitForWindowSize(app, before.width, before.height, "under the error overlay");
     });
 
     it("should leave mini mode for the position select when the position becomes ambiguous", async () => {
