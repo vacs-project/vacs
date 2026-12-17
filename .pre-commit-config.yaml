@@ -13,11 +13,11 @@ repos:
       - id: fmt
       - id: clippy
   - repo: https://github.com/bnjbvr/cargo-machete
-    rev: v0.9.1
+    rev: v0.10.1
     hooks:
       - id: cargo-machete
   - repo: https://github.com/EmbarkStudios/cargo-deny
-    rev: 0.19.0
+    rev: 0.22.3
     hooks:
       - id: cargo-deny
   - repo: local
