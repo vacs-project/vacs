@@ -7,6 +7,7 @@ import HotkeysConfigPage from "../components/settings/HotkeysConfigPage.tsx";
 import TransmitModePage from "../components/settings/TransmitModePage.tsx";
 import VolumeSettings from "../components/settings/VolumeSettings.tsx";
 import Button from "../components/ui/Button.tsx";
+import HelpIcon from "../components/ui/HelpIcon.tsx";
 import {invokeSafe, invokeStrict} from "../error.ts";
 import {useAsyncDebounce} from "../hooks/debounce-hook.ts";
 import {useAuthStore} from "../stores/auth-store.ts";
@@ -289,25 +290,42 @@ export function WindowStateButtons() {
         void fetchWindowState();
     }, []);
 
+    const needsKwinScript = !capAlwaysOnTop && capPlatform === "LinuxWayland";
+
+    const alwaysOnTopButton = (
+        <Button
+            color={alwaysOnTop && capAlwaysOnTop ? "blue" : "cyan"}
+            className="h-full w-24 rounded text-sm"
+            onClick={toggleAlwaysOnTop}
+            disabled={!capAlwaysOnTop}
+            title={
+                needsKwinScript
+                    ? "On KDE Plasma, install the vacs window behavior KWin script and restart vacs. Other Wayland desktops are not supported."
+                    : !capAlwaysOnTop
+                      ? `Unfortunately, always-on-top is not yet supported on ${capPlatform}`
+                      : undefined
+            }
+        >
+            <p>
+                Always
+                <br />
+                on Top
+            </p>
+        </Button>
+    );
+
     return (
         <>
-            <Button
-                color={alwaysOnTop && capAlwaysOnTop ? "blue" : "cyan"}
-                className="h-full w-24 rounded text-sm"
-                onClick={toggleAlwaysOnTop}
-                disabled={!capAlwaysOnTop}
-                title={
-                    !capAlwaysOnTop
-                        ? `Unfortunately, always-on-top is not yet supported on ${capPlatform}`
-                        : undefined
-                }
-            >
-                <p>
-                    Always
-                    <br />
-                    on Top
-                </p>
-            </Button>
+            {needsKwinScript ? (
+                <div className="relative h-16">
+                    {alwaysOnTopButton}
+                    <span className="absolute top-1 right-1" title="How to keep vacs on top">
+                        <HelpIcon url="https://docs.vacs.network/known-issues-limitations/wayland#kde-plasma" />
+                    </span>
+                </div>
+            ) : (
+                alwaysOnTopButton
+            )}
             <Button
                 color={fullscreen ? "blue" : "cyan"}
                 className="h-full rounded text-sm"

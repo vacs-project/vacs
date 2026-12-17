@@ -29,6 +29,8 @@ const CAPABILITIES: Capabilities = {
     platform: "LinuxWayland",
 };
 
+const KWIN_HINT = /install the vacs window behavior KWin script/;
+
 function alwaysOnTopButton(): HTMLButtonElement {
     return screen.getByText(/Always/).closest("button")!;
 }
@@ -78,5 +80,30 @@ describe("WindowStateButtons", () => {
         await Promise.resolve();
 
         expect(alwaysOnTopButton().className).not.toMatch(/blue/);
+    });
+
+    it("points to the KWin script on Wayland without always on top", () => {
+        useCapabilitiesStore.setState({...CAPABILITIES, alwaysOnTop: false});
+        render(<WindowStateButtons />);
+
+        expect(alwaysOnTopButton().disabled).toBe(true);
+        expect(alwaysOnTopButton().title).toMatch(KWIN_HINT);
+        expect(screen.getByTitle("How to keep vacs on top")).toBeTruthy();
+    });
+
+    it("shows no KWin hint on other platforms without always on top", () => {
+        useCapabilitiesStore.setState({...CAPABILITIES, alwaysOnTop: false, platform: "Unknown"});
+        render(<WindowStateButtons />);
+
+        expect(alwaysOnTopButton().title).not.toMatch(KWIN_HINT);
+        expect(screen.queryByTitle("How to keep vacs on top")).toBeNull();
+    });
+
+    it("shows no KWin hint when the script is loaded", () => {
+        useCapabilitiesStore.setState(CAPABILITIES);
+        render(<WindowStateButtons />);
+
+        expect(alwaysOnTopButton().disabled).toBe(false);
+        expect(screen.queryByTitle("How to keep vacs on top")).toBeNull();
     });
 });
