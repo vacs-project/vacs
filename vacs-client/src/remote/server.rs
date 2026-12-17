@@ -482,6 +482,10 @@ async fn dispatch_command(
         }
         AppCheckForUpdate => dispatch(app_check_for_update(app.clone()).await),
         AppPlatformCapabilities => dispatch(app_platform_capabilities().await),
+        AppGetAlwaysOnTop => {
+            let app_state = app.state::<AppState>();
+            dispatch(app_get_always_on_top(app_state).await)
+        }
         AppGetCallConfig => {
             let app_state = app.state::<AppState>();
             dispatch(app_get_call_config(app_state).await)

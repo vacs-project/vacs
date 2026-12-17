@@ -229,6 +229,12 @@ pub async fn app_platform_capabilities() -> Result<Capabilities, Error> {
 
 #[tauri::command]
 #[vacs_macros::log_err]
+pub async fn app_get_always_on_top(app_state: State<'_, AppState>) -> Result<bool, Error> {
+    Ok(app_state.lock().await.config.client.always_on_top)
+}
+
+#[tauri::command]
+#[vacs_macros::log_err]
 pub async fn app_set_always_on_top(
     window: WebviewWindow,
     app: AppHandle,

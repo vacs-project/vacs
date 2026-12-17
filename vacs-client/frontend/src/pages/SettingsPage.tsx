@@ -248,7 +248,7 @@ function UpdateButton() {
     );
 }
 
-function WindowStateButtons() {
+export function WindowStateButtons() {
     const [alwaysOnTop, setAlwaysOnTop] = useState<boolean>(false);
     const [fullscreen, setFullscreen] = useState<boolean>(false);
 
@@ -280,7 +280,7 @@ function WindowStateButtons() {
         if (!isTauri) return;
         const fetchWindowState = async () => {
             const {getCurrentWindow} = await import("@tauri-apps/api/window");
-            const isAlwaysOnTop = await getCurrentWindow().isAlwaysOnTop();
+            const isAlwaysOnTop = await invokeSafe<boolean>("app_get_always_on_top");
             setAlwaysOnTop(prev => isAlwaysOnTop ?? prev);
             const isFs = await getCurrentWindow().isFullscreen();
             setFullscreen(isFs);
@@ -292,7 +292,7 @@ function WindowStateButtons() {
     return (
         <>
             <Button
-                color={alwaysOnTop ? "blue" : "cyan"}
+                color={alwaysOnTop && capAlwaysOnTop ? "blue" : "cyan"}
                 className="h-full w-24 rounded text-sm"
                 onClick={toggleAlwaysOnTop}
                 disabled={!capAlwaysOnTop}
