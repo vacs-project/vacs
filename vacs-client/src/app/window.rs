@@ -1,6 +1,28 @@
 use crate::error::Error;
+use crate::platform::{Capabilities, Platform};
 use anyhow::Context;
 use tauri::{App, AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, Window};
+
+// The "vacs window behavior" KWin script reads the window state from these titles: it keeps a
+// window whose title contains the marker above others, and gives the mini mode title no border.
+// Changing them breaks the released script.
+const MAIN_TITLE: &str = "vacs";
+const MINI_MODE_TITLE: &str = "vacs - mini mode";
+const ALWAYS_ON_TOP_MARKER: char = '\u{200B}';
+
+/// Title of the main window. On Wayland it carries the always on top marker for the KWin script.
+pub fn window_title(mini_mode: bool, always_on_top: bool, capabilities: &Capabilities) -> String {
+    if mini_mode {
+        MINI_MODE_TITLE.to_string()
+    } else if always_on_top
+        && capabilities.always_on_top
+        && capabilities.platform == Platform::LinuxWayland
+    {
+        format!("{MAIN_TITLE}{ALWAYS_ON_TOP_MARKER}")
+    } else {
+        MAIN_TITLE.to_string()
+    }
+}
 
 pub trait WindowProvider {
     fn window(&self) -> Result<WebviewWindow, Error>;
@@ -134,5 +156,44 @@ impl<T: WindowProvider + ?Sized> WindowProvider for &T {
 
     fn position(&self) -> Result<PhysicalPosition<i32>, Error> {
         <T as WindowProvider>::position(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn capabilities(platform: Platform, always_on_top: bool) -> Capabilities {
+        Capabilities {
+            always_on_top,
+            keybind_listener: false,
+            keybind_emitter: false,
+            joystick: false,
+            playback: false,
+            platform,
+        }
+    }
+
+    #[test]
+    fn titles_match_the_kwin_script() {
+        let wayland = capabilities(Platform::LinuxWayland, true);
+        assert_eq!(window_title(false, false, &wayland), "vacs");
+        assert_eq!(window_title(false, true, &wayland), "vacs\u{200B}");
+        assert_eq!(window_title(true, false, &wayland), "vacs - mini mode");
+        assert_eq!(window_title(true, true, &wayland), "vacs - mini mode");
+    }
+
+    #[test]
+    fn marker_only_on_wayland_with_the_capability() {
+        for platform in [Platform::Windows, Platform::MacOs, Platform::LinuxX11] {
+            assert_eq!(
+                window_title(false, true, &capabilities(platform, true)),
+                "vacs"
+            );
+        }
+        assert_eq!(
+            window_title(false, true, &capabilities(Platform::LinuxWayland, false)),
+            "vacs"
+        );
     }
 }

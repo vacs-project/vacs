@@ -1,6 +1,6 @@
 use crate::app::state::AppState;
 use crate::app::state::frontend::{FrontendErrorEmitter, FrontendStateHandle};
-use crate::app::window::WindowProvider;
+use crate::app::window::{WindowProvider, window_title};
 use crate::app::{
     AppFolder, ClientConfig, ClockMode, CplMode, FrontendCallConfig, FrontendClientPageSettings,
     FrontendMiniModeConfig, MiniModeConfig, PersistedClientConfig, UpdateInfo, get_update,
@@ -47,7 +47,7 @@ pub async fn app_frontend_ready(
 
     if state.config.client.always_on_top {
         if capabilities.always_on_top {
-            if let Err(err) = window.set_always_on_top(true) {
+            if let Err(err) = apply_always_on_top(&window, true, false, &capabilities) {
                 log::warn!("Failed to set main window to be always on top: {err}");
             } else {
                 log::debug!("Set main window to be always on top");
@@ -241,11 +241,8 @@ pub async fn app_set_always_on_top(
     }
 
     let persisted_client_config: PersistedClientConfig = {
-        window
-            .set_always_on_top(always_on_top)
-            .context("Failed to change window always on top behaviour")?;
-
         let mut state = app_state.lock().await;
+        apply_always_on_top(&window, always_on_top, state.mini_mode, &capabilities)?;
         state.config.client.always_on_top = always_on_top;
         state.config.client.clone().into()
     };
@@ -257,6 +254,21 @@ pub async fn app_set_always_on_top(
     persisted_client_config.persist(&config_dir, CLIENT_SETTINGS_FILE_NAME)?;
 
     Ok(persisted_client_config.client.always_on_top)
+}
+
+fn apply_always_on_top(
+    window: &WebviewWindow,
+    always_on_top: bool,
+    mini_mode: bool,
+    capabilities: &Capabilities,
+) -> Result<(), Error> {
+    window
+        .set_always_on_top(always_on_top || mini_mode)
+        .context("Failed to set always on top")?;
+    window
+        .set_title(&window_title(mini_mode, always_on_top, capabilities))
+        .context("Failed to set window title")?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -981,10 +993,6 @@ async fn set_mini_mode_enabled(
         .context("Failed to set window resizable")?;
 
     window
-        .set_always_on_top(enabled || client_config.always_on_top)
-        .context("Failed to set always on top")?;
-
-    window
         .set_background_color(Some(tauri::window::Color(
             181,
             187,
@@ -997,9 +1005,12 @@ async fn set_mini_mode_enabled(
         .set_shadow(!enabled)
         .context("Failed to set window shadow")?;
 
-    window
-        .set_title(if enabled { "vacs - mini mode" } else { "vacs" })
-        .context("Failed to set window title")?;
+    apply_always_on_top(
+        window,
+        client_config.always_on_top,
+        enabled,
+        Capabilities::get(),
+    )?;
 
     // The mini mode layout is sized for zoom 1.
     window
