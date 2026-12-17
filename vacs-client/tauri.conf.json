@@ -64,6 +64,7 @@
         "depends": [
           "libasound2",
           "libpulse0",
+          "libpipewire-0.3-0t64 | libpipewire-0.3-0",
           "libssl3",
           "desktop-file-utils",
           "shared-mime-info",
@@ -79,6 +80,7 @@
         "depends": [
           "alsa-lib",
           "pulseaudio-libs",
+          "libpipewire-0.3.so.0()(64bit)",
           "openssl-libs",
           "desktop-file-utils",
           "shared-mime-info",
