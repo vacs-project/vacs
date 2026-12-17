@@ -38,6 +38,7 @@ import {
     closeRawClients,
     connectRaw,
     connectWithTestProfile,
+    DESKTOP_CAPABILITIES,
     emitEvent,
     infoCell,
     KEY_E1,
@@ -49,6 +50,7 @@ import {
     NEXT_VERSION,
     POSITION_A,
     radioStation,
+    refetchCapabilities,
     refetchSettings,
     setupTabbed,
     stationKey,
@@ -158,6 +160,11 @@ async function enterMiniMode(layout: MiniModeLayout): Promise<void> {
     );
     await invokeCommand(clientA, "app_set_mini_mode_config", {miniModeConfig: {...config, layout}});
     await refetchSettings("clientA");
+    // Linux keeps the mini window's corners square, so capture it as Windows.
+    await mockCommand("clientA", "app_platform_capabilities", {
+        resolve: {...DESKTOP_CAPABILITIES, platform: "Windows"},
+    });
+    await refetchCapabilities("clientA");
 
     await click(clientA, mainModeIndicator(clientA));
     await miniMode(clientA).waitForDisplayed({timeoutMsg: "The mini mode layout did not show"});
@@ -173,6 +180,11 @@ async function enterMiniMode(layout: MiniModeLayout): Promise<void> {
             return layout === "IndicatorLeft" ? indicatorX < slotX : indicatorX > slotX;
         },
         {timeoutMsg: `The mini window did not take the ${layout} layout`},
+    );
+    await clientA.waitUntil(
+        async () =>
+            clientA.execute(() => document.getElementById("root")?.style.borderRadius !== ""),
+        {timeoutMsg: "The mini window did not round its corners"},
     );
 }
 
