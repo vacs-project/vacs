@@ -43,7 +43,7 @@ This runs three WebdriverIO configs in sequence:
 On a Linux desktop, `npm run -w e2e test:hidden` runs the same suite inside a
 private Xvfb display, so the app windows do not appear on your screen or take
 focus. It forces the X11 platform (the same one CI uses), so the Wayland paths
-(GlobalShortcuts portal, no always-on-top, window size restore) are not
+(GlobalShortcuts portal, always-on-top through the KWin script, window size restore) are not
 exercised; run plain `npm test` on a Wayland desktop when a change touches
 those. Needs `xvfb-run` (`xorg-x11-server-Xvfb` on Fedora, `xvfb` on Ubuntu).
 `npm run -w e2e screenshots:hidden` does the same for the documentation
