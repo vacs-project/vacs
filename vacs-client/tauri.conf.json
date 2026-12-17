@@ -69,7 +69,12 @@
           "shared-mime-info",
           "xdg-utils"
         ],
-        "recommends": ["pipewire-pulse", "pipewire-alsa", "libasound2-plugins"],
+        "recommends": [
+          "pipewire-pulse",
+          "pipewire-alsa",
+          "libasound2-plugins",
+          "xdg-desktop-portal"
+        ],
         "files": {
           "/usr/bin/vacs-client": "bundle/linux/vacs-client"
         }
@@ -84,7 +89,12 @@
           "shared-mime-info",
           "xdg-utils"
         ],
-        "recommends": ["pipewire-pulseaudio", "pipewire-alsa", "alsa-plugins-pulseaudio"],
+        "recommends": [
+          "pipewire-pulseaudio",
+          "pipewire-alsa",
+          "alsa-plugins-pulseaudio",
+          "xdg-desktop-portal"
+        ],
         "files": {
           "/usr/bin/vacs-client": "bundle/linux/vacs-client"
         }
