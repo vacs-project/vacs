@@ -14,6 +14,22 @@ pub struct Release {
     pub pub_date: Option<String>,
 }
 
+/// The newest stable client release with its installer downloads, as shown on the landing page.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct LatestRelease {
+    pub version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pub_date: Option<String>,
+    pub downloads: Vec<ReleaseDownload>,
+}
+
+/// A user-facing installer of a release.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ReleaseDownload {
+    pub name: String,
+    pub url: String,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
