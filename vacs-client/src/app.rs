@@ -13,7 +13,7 @@ use anyhow::Context;
 use rfd::{MessageButtons, MessageDialogResult};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize};
+use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Size};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use url::Url;
 use vacs_macros::Frontend;
@@ -240,6 +240,9 @@ pub struct ClientConfig {
     /// Whether the clickable arrow tabs show on the edges of scrollable areas that have hidden content.
     #[serde(default = "default_true")]
     pub scroll_cue_arrows_enabled: bool,
+    /// Appearance of the mini mode window.
+    #[serde(default)]
+    pub mini_mode: MiniModeConfig,
 }
 
 /// Schema shapes of the window geometry types, which come from tauri without a schema.
@@ -303,6 +306,7 @@ impl Default for ClientConfig {
             ignored_joysticks: Default::default(),
             split_profile_widths: Default::default(),
             scroll_cue_arrows_enabled: true,
+            mini_mode: MiniModeConfig::default(),
         }
     }
 }
@@ -327,6 +331,61 @@ pub enum CplMode {
     Original,
     /// CPL couples all transmitting frequencies at once.
     Fast,
+}
+
+/// Appearance of the mini mode window.
+#[derive(Debug, Clone, Serialize, Deserialize, Frontend)]
+#[serde(default)]
+#[cfg_attr(test, derive(schemars::JsonSchema), schemars(default))]
+pub struct MiniModeConfig {
+    /// Arrangement of the connection status indicator and the call queue.
+    pub layout: MiniModeLayout,
+    /// Whether call queue labels that don't fit scroll through their text. When disabled, they are
+    /// cut off with an ellipsis.
+    pub marquee_enabled: bool,
+    /// Mini mode window position in physical pixels. Written by vacs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, schemars(with = "Option<schema::WindowPosition>"))]
+    #[frontend(skip)]
+    pub position: Option<PhysicalPosition<i32>>,
+}
+
+impl Default for MiniModeConfig {
+    fn default() -> Self {
+        Self {
+            layout: MiniModeLayout::default(),
+            marquee_enabled: true,
+            position: None,
+        }
+    }
+}
+
+/// Arrangement of the mini mode window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[expect(
+    clippy::enum_variant_names,
+    reason = "the variants are written to the config, where the prefix makes them self-explanatory"
+)]
+pub enum MiniModeLayout {
+    /// The connection status indicator sits left of the call queue.
+    #[default]
+    IndicatorLeft,
+    /// The connection status indicator sits right of the call queue.
+    IndicatorRight,
+    /// Only the connection status indicator, without the call queue.
+    IndicatorOnly,
+}
+
+impl MiniModeLayout {
+    /// Size of the mini mode window. Logical, since the mini mode is laid out in CSS pixels at
+    /// zoom 1.
+    pub fn window_size(self) -> LogicalSize<f64> {
+        match self {
+            Self::IndicatorLeft | Self::IndicatorRight => LogicalSize::new(328.0, 48.0),
+            Self::IndicatorOnly => LogicalSize::new(48.0, 48.0),
+        }
+    }
 }
 
 impl ClientConfig {
@@ -389,7 +448,8 @@ impl ClientConfig {
         self.size
     }
 
-    pub fn restore_window_state<P>(&self, provider: &P) -> Result<(), Error>
+    /// Restores the saved position and size, and returns the size it requested, if any.
+    pub fn restore_window_state<P>(&self, provider: &P) -> Result<Option<PhysicalSize<u32>>, Error>
     where
         P: WindowProvider + ?Sized,
     {
@@ -402,50 +462,67 @@ impl ClientConfig {
         );
 
         if let Some(position) = self.position {
-            for m in window
-                .available_monitors()
-                .context("Failed to get available monitors")?
-            {
-                let PhysicalPosition { x, y } = *m.position();
-                let PhysicalSize { width, height } = *m.size();
-
-                let left = x;
-                let right = x + width as i32;
-                let top = y;
-                let bottom = y + height as i32;
-
-                let size = self.size.unwrap_or(Self::default_window_size(&window)?);
-
-                let intersects = [
-                    (position.x, position.y),
-                    (position.x + size.width as i32, position.y),
-                    (position.x, position.y + size.height as i32),
-                    (
-                        position.x + size.width as i32,
-                        position.y + size.height as i32,
-                    ),
-                ]
-                .into_iter()
-                .any(|(x, y)| x >= left && x < right && y >= top && y < bottom);
-
-                if intersects {
-                    window
-                        .set_position(position)
-                        .context("Failed to set main window position")?;
-                    break;
-                }
-            }
+            let size = self.size.unwrap_or(Self::default_window_size(&window)?);
+            Self::set_window_position(position, size, provider)?;
         }
 
-        if let Some(mut size) = self.restorable_size(*Platform::get()) {
-            if size.width == 0 || size.height == 0 {
-                log::warn!("Window size {size:?} is 0, restoring default size");
-                size = Self::default_window_size(&window)?;
-            }
+        let Some(mut size) = self.restorable_size(*Platform::get()) else {
+            return Ok(None);
+        };
+        if size.width == 0 || size.height == 0 {
+            log::warn!("Window size {size:?} is 0, restoring default size");
+            size = Self::default_window_size(&window)?;
+        }
 
-            window
-                .set_size(size)
-                .context("Failed to set main window size")?;
+        window
+            .set_size(size)
+            .context("Failed to set main window size")?;
+
+        Ok(Some(size))
+    }
+
+    /// Moves the window to `position`, unless a window of `size` placed there would not intersect
+    /// any connected monitor.
+    pub fn set_window_position<P>(
+        position: PhysicalPosition<i32>,
+        size: impl Into<Size>,
+        provider: &P,
+    ) -> Result<(), Error>
+    where
+        P: WindowProvider + ?Sized,
+    {
+        let window = provider.window()?;
+        let size = size.into();
+
+        for m in window
+            .available_monitors()
+            .context("Failed to get available monitors")?
+        {
+            let PhysicalPosition { x, y } = *m.position();
+            let PhysicalSize { width, height } = *m.size();
+
+            let left = x;
+            let right = x + width as i32;
+            let top = y;
+            let bottom = y + height as i32;
+
+            let size: PhysicalSize<i32> = size.to_physical(m.scale_factor());
+
+            let intersects = [
+                (position.x, position.y),
+                (position.x + size.width, position.y),
+                (position.x, position.y + size.height),
+                (position.x + size.width, position.y + size.height),
+            ]
+            .into_iter()
+            .any(|(x, y)| x >= left && x < right && y >= top && y < bottom);
+
+            if intersects {
+                window
+                    .set_position(position)
+                    .context("Failed to set window position")?;
+                break;
+            }
         }
 
         Ok(())
@@ -592,6 +669,95 @@ mod tests {
         let config: ClientConfig = value.try_into().unwrap();
 
         assert!(config.scroll_cue_arrows_enabled);
+    }
+
+    #[test]
+    fn mini_mode_defaults_for_existing_configs() {
+        let mut value = toml::Value::try_from(ClientConfig::default()).unwrap();
+        value.as_table_mut().unwrap().remove("mini_mode");
+
+        let config: ClientConfig = value.try_into().unwrap();
+
+        assert_eq!(config.mini_mode.layout, MiniModeLayout::IndicatorLeft);
+        assert!(config.mini_mode.marquee_enabled);
+    }
+
+    #[test]
+    fn mini_mode_fills_in_missing_fields() {
+        let mut value = toml::Value::try_from(ClientConfig::default()).unwrap();
+        let mini_mode: toml::Value = toml::from_str(r#"layout = "IndicatorRight""#).unwrap();
+        value
+            .as_table_mut()
+            .unwrap()
+            .insert("mini_mode".into(), mini_mode);
+
+        let config: ClientConfig = value.try_into().unwrap();
+
+        assert_eq!(config.mini_mode.layout, MiniModeLayout::IndicatorRight);
+        assert!(config.mini_mode.marquee_enabled);
+    }
+
+    #[test]
+    fn mini_mode_layout_names_and_sizes() {
+        for (layout, name, size) in [
+            (
+                MiniModeLayout::IndicatorLeft,
+                "IndicatorLeft",
+                (328.0, 48.0),
+            ),
+            (
+                MiniModeLayout::IndicatorRight,
+                "IndicatorRight",
+                (328.0, 48.0),
+            ),
+            (MiniModeLayout::IndicatorOnly, "IndicatorOnly", (48.0, 48.0)),
+        ] {
+            assert_eq!(serde_json::to_value(layout).unwrap(), name);
+            assert_eq!(
+                layout.window_size(),
+                LogicalSize::new(size.0, size.1),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn frontend_mini_mode_config_omits_the_position() {
+        let config = MiniModeConfig {
+            layout: MiniModeLayout::IndicatorOnly,
+            marquee_enabled: false,
+            position: Some(PhysicalPosition::new(10, 20)),
+        };
+
+        let frontend = serde_json::to_value(FrontendMiniModeConfig::from(config)).unwrap();
+        assert_eq!(
+            frontend,
+            serde_json::json!({"layout": "IndicatorOnly", "marqueeEnabled": false})
+        );
+
+        let back: MiniModeConfig = serde_json::from_value::<FrontendMiniModeConfig>(frontend)
+            .unwrap()
+            .try_into()
+            .unwrap();
+        assert_eq!(back.position, None);
+    }
+
+    #[test]
+    fn mini_mode_position_round_trips_through_the_persisted_config() {
+        let mut client = ClientConfig::default();
+        let persisted = toml::to_string(&PersistedClientConfig::from(client.clone())).unwrap();
+        let value: toml::Value = toml::from_str(&persisted).unwrap();
+        assert!(value["client"]["mini_mode"].get("position").is_none());
+
+        client.mini_mode.position = Some(PhysicalPosition::new(-1920, 40));
+        let persisted = toml::to_string(&PersistedClientConfig::from(client)).unwrap();
+        let value: toml::Value = toml::from_str(&persisted).unwrap();
+        let client: ClientConfig = value["client"].clone().try_into().unwrap();
+
+        assert_eq!(
+            client.mini_mode.position,
+            Some(PhysicalPosition::new(-1920, 40))
+        );
     }
 
     fn config_with_size(size_is_content: bool) -> ClientConfig {

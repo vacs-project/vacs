@@ -27,14 +27,19 @@ import {useProfileStore, useProfileType} from "./stores/profile-store.ts";
 import {fetchSettings} from "./stores/settings-store.ts";
 import {usePageSync, useSplitView} from "./hooks/page-hook.ts";
 import {useZoomHotkey} from "./hooks/zoom-hotkey-hook.ts";
+import {setupMiniModeListener, useLeaveMiniModeOnOverlay} from "./hooks/mini-mode-hook.ts";
 import CplButton from "./components/ui/CplButton.tsx";
 import {fetchRadioState, setupRadioListener} from "./listeners/radio-listener.ts";
 import {setupPlaybackListener} from "./listeners/playback-listener.ts";
 import Router from "./pages/Router.tsx";
 import PageTabs from "./components/PageTabs.tsx";
 import PageCycleButton from "./components/ui/PageCycleButton.tsx";
+import {useMiniModeStore} from "./stores/mini-mode-store.ts";
+import MiniMode from "./components/minimode/MiniMode.tsx";
 
 function App() {
+    const miniModeEnabled = useMiniModeStore(state => state.enabled);
+
     const connected = useConnectionStore(state => state.connectionState === "connected");
     const testing = useConnectionStore(state => state.connectionState === "test");
     const profileType = useProfileType();
@@ -42,6 +47,7 @@ function App() {
     const splitView = useSplitView();
 
     useZoomHotkey();
+    useLeaveMiniModeOnOverlay();
     usePageSync();
 
     useEffect(() => {
@@ -58,6 +64,7 @@ function App() {
         cleanups.push(setupStoreSync());
         cleanups.push(setupRadioListener());
         cleanups.push(setupPlaybackListener());
+        cleanups.push(setupMiniModeListener());
 
         void checkSession();
 
@@ -70,7 +77,9 @@ function App() {
         };
     }, []);
 
-    return (
+    return miniModeEnabled ? (
+        <MiniMode />
+    ) : (
         <div className="h-full flex flex-col">
             <div className="w-full h-12 bg-gray-300 flex flex-row border-gray-700 border-b">
                 <Clock />

@@ -36,7 +36,7 @@ jobs:
         # xvfb-run wraps the whole runner: app processes are spawned by the
         # wdio launcher and helpers, which wdio's own xvfb handling does not
         # cover.
-        run: xvfb-run npm test -w e2e
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' npm test -w e2e
         env:
           RUST_BACKTRACE: "1"
           VACS_DATA_DIR: ${{ github.workspace }}/vacs-data

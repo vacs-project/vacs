@@ -376,7 +376,20 @@
             "accept_call": null,
             "end_call": null,
             "say_again": null,
+            "toggle_mini_mode": null,
             "toggle_radio_prio": null
+          }
+        },
+        "mini_mode": {
+          "description": "Appearance of the mini mode window.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/MiniModeConfig"
+            }
+          ],
+          "default": {
+            "layout": "IndicatorLeft",
+            "marquee_enabled": true
           }
         },
         "playback": {
@@ -725,7 +738,7 @@
       "additionalProperties": false
     },
     "KeybindsConfig": {
-      "description": "Configuration for generic call and playback control keybinds.\n\nThese keybinds allow accepting and ending calls, toggling radio prio and replaying the last\nradio transmission without needing to use the UI and can be used independently of the transmit\nmode.",
+      "description": "Configuration for generic call and playback control keybinds.\n\nThese keybinds allow accepting and ending calls, toggling radio prio, replaying the last radio\ntransmission and toggling mini mode without needing to use the UI and can be used independently\nof the transmit mode.",
       "type": "object",
       "properties": {
         "accept_call": {
@@ -764,6 +777,18 @@
           ],
           "default": null
         },
+        "toggle_mini_mode": {
+          "description": "Input binding to toggle mini mode.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/InputCode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "toggle_radio_prio": {
           "description": "Input binding to toggle radio prio during an active call.",
           "anyOf": [
@@ -778,6 +803,58 @@
         }
       },
       "additionalProperties": false
+    },
+    "MiniModeConfig": {
+      "description": "Appearance of the mini mode window.",
+      "type": "object",
+      "properties": {
+        "layout": {
+          "description": "Arrangement of the connection status indicator and the call queue.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/MiniModeLayout"
+            }
+          ],
+          "default": "IndicatorLeft"
+        },
+        "marquee_enabled": {
+          "description": "Whether call queue labels that don't fit scroll through their text. When disabled, they are\ncut off with an ellipsis.",
+          "type": "boolean",
+          "default": true
+        },
+        "position": {
+          "description": "Mini mode window position in physical pixels. Written by vacs.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WindowPosition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "MiniModeLayout": {
+      "description": "Arrangement of the mini mode window.",
+      "oneOf": [
+        {
+          "description": "The connection status indicator sits left of the call queue.",
+          "type": "string",
+          "const": "IndicatorLeft"
+        },
+        {
+          "description": "The connection status indicator sits right of the call queue.",
+          "type": "string",
+          "const": "IndicatorRight"
+        },
+        {
+          "description": "Only the connection status indicator, without the call queue.",
+          "type": "string",
+          "const": "IndicatorOnly"
+        }
+      ]
     },
     "PlaybackConfig": {
       "type": "object",

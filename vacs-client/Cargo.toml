@@ -89,6 +89,7 @@ windows-native-keyring-store = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { workspace = true }
+objc2-app-kit = { workspace = true }
 objc2-core-graphics = { workspace = true }
 objc2-core-foundation = { workspace = true }
 tauri-plugin-prevent-default = { workspace = true }

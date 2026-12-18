@@ -1,8 +1,10 @@
 use crate::app::state::AppState;
 use crate::app::state::frontend::{FrontendErrorEmitter, FrontendStateHandle};
+use crate::app::window::WindowProvider;
 use crate::app::{
     AppFolder, ClientConfig, ClockMode, CplMode, FrontendCallConfig, FrontendClientPageSettings,
-    PersistedClientConfig, UpdateInfo, get_update, open_app_folder, open_fatal_error_dialog,
+    FrontendMiniModeConfig, MiniModeConfig, PersistedClientConfig, UpdateInfo, get_update,
+    open_app_folder, open_fatal_error_dialog,
 };
 use crate::audio::manager::AudioManagerHandle;
 use crate::audio::source_type::SourceType;
@@ -16,7 +18,7 @@ use notify_debouncer_full::{DebounceEventResult, new_debouncer};
 use serde::Deserialize;
 use std::path::PathBuf;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalSize, State, WebviewWindow};
 use vacs_signaling::protocol::profile::ProfileId;
 use vacs_vatsim::coverage::profile::Profile;
 
@@ -32,6 +34,11 @@ pub async fn app_frontend_ready(
 
     #[cfg(target_os = "linux")]
     window.eval("document.body.classList.add('linux')").ok();
+
+    // A reloaded frontend always starts in the main window.
+    if let Err(err) = set_mini_mode_enabled(&app, &app_state, &window, false).await {
+        log::warn!("Failed to leave mini mode: {err}");
+    }
 
     let state = app_state.lock().await;
     if let Err(err) = state.config.client.restore_window_state(&app) {
@@ -774,6 +781,302 @@ pub async fn app_set_scroll_cue_arrows_enabled(
 
         state.config.client.scroll_cue_arrows_enabled = enabled;
         PersistedClientConfig::from(state.config.client.clone())
+    };
+
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .expect("Cannot get config directory");
+    persisted_client_config.persist(&config_dir, CLIENT_SETTINGS_FILE_NAME)?;
+
+    Ok(())
+}
+
+#[tauri::command]
+#[vacs_macros::log_err]
+pub async fn app_get_mini_mode_config(
+    app_state: State<'_, AppState>,
+) -> Result<FrontendMiniModeConfig, Error> {
+    Ok(app_state
+        .lock()
+        .await
+        .config
+        .client
+        .mini_mode
+        .clone()
+        .into())
+}
+
+#[tauri::command]
+#[vacs_macros::log_err]
+pub async fn app_set_mini_mode_config(
+    app: AppHandle,
+    app_state: State<'_, AppState>,
+    mini_mode_config: FrontendMiniModeConfig,
+) -> Result<(), Error> {
+    let persisted_client_config = {
+        let mut state = app_state.lock().await;
+        let mut mini_mode: MiniModeConfig = mini_mode_config.try_into()?;
+        // The frontend doesn't know the window position, so keep the one written by vacs.
+        mini_mode.position = state.config.client.mini_mode.position;
+
+        // A remote client can change the layout while the window is in mini mode.
+        let size = mini_mode.layout.window_size();
+        if state.mini_mode && size != state.config.client.mini_mode.layout.window_size() {
+            lock_mini_mode_window_size(&app.window()?, size)?;
+        }
+
+        state.config.client.mini_mode = mini_mode;
+        PersistedClientConfig::from(state.config.client.clone())
+    };
+
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .expect("Cannot get config directory");
+    persisted_client_config.persist(&config_dir, CLIENT_SETTINGS_FILE_NAME)?;
+
+    Ok(())
+}
+
+/// Waits until AppKit has taken the window out of fullscreen, for at most five seconds.
+///
+/// tao reports the window as windowed as soon as the exit is requested, but AppKit aborts the app
+/// when the style mask drops the fullscreen flag before the exit animation has begun.
+#[cfg(target_os = "macos")]
+async fn wait_for_fullscreen_exit(window: &WebviewWindow) {
+    use objc2_app_kit::{NSWindow, NSWindowStyleMask};
+
+    for _ in 0..250 {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let queued = window.with_webview(move |webview| {
+            // SAFETY: with_webview runs on the main thread while the window is alive.
+            let ns_window = unsafe { &*webview.ns_window().cast::<NSWindow>() };
+            let _ = tx.send(
+                ns_window
+                    .styleMask()
+                    .contains(NSWindowStyleMask::FullScreen),
+            );
+        });
+        if queued.is_err() || !matches!(rx.await, Ok(true)) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    log::warn!("Window did not leave fullscreen in time");
+}
+
+/// Waits until the window reports `size`, for at most half a second.
+async fn wait_for_window_size(window: &WebviewWindow, size: PhysicalSize<u32>) {
+    for _ in 0..50 {
+        if WindowProvider::size(window).is_ok_and(|current| current == size) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    log::debug!("Window did not report the requested size {size:?} in time");
+}
+
+fn set_default_window_size(
+    app: &AppHandle,
+    window: &WebviewWindow,
+) -> Result<PhysicalSize<u32>, Error> {
+    let size = ClientConfig::default_window_size(app)?;
+    window
+        .set_size(size)
+        .context("Failed to set default main window size")?;
+    Ok(size)
+}
+
+/// Fixes the window to `size`. The max size is cleared first, so a min size larger than the
+/// current max size is never set when switching to a larger mini mode layout.
+fn lock_mini_mode_window_size(window: &WebviewWindow, size: LogicalSize<f64>) -> Result<(), Error> {
+    window
+        .set_max_size(None::<PhysicalSize<u32>>)
+        .context("Failed to clear mini mode max size")?;
+    window
+        .set_min_size(Some(size))
+        .context("Failed to set mini mode min size")?;
+    window
+        .set_max_size(Some(size))
+        .context("Failed to set mini mode max size")?;
+    window
+        .set_size(size)
+        .context("Failed to set mini mode size")?;
+    Ok(())
+}
+
+#[tauri::command]
+#[vacs_macros::log_err]
+pub async fn app_set_mini_mode_enabled(
+    app: AppHandle,
+    app_state: State<'_, AppState>,
+    window: WebviewWindow,
+    enabled: bool,
+) -> Result<(), Error> {
+    set_mini_mode_enabled(&app, &app_state, &window, enabled).await
+}
+
+async fn set_mini_mode_enabled(
+    app: &AppHandle,
+    app_state: &AppState,
+    window: &WebviewWindow,
+    enabled: bool,
+) -> Result<(), Error> {
+    // mini_mode is committed only after the window changes, so a second call must wait for the
+    // first instead of returning early on the stale state.
+    static TRANSITION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _transition = TRANSITION.lock().await;
+
+    // Window getters wait for the main thread, which the close handler blocks on the app lock, so
+    // the window is changed on a snapshot without holding the lock.
+    let (mut client_config, mut maximized_before_mini_mode) = {
+        let state = app_state.lock().await;
+        if state.mini_mode == enabled {
+            return Ok(());
+        }
+        (
+            state.config.client.clone(),
+            state.maximized_before_mini_mode,
+        )
+    };
+
+    if enabled {
+        maximized_before_mini_mode =
+            !client_config.fullscreen && window.is_maximized().unwrap_or(false);
+
+        if client_config.fullscreen {
+            // The normal window state was saved when entering fullscreen.
+            window
+                .set_fullscreen(false)
+                .context("Failed to disable fullscreen")?;
+
+            // GTK adds its client-side titlebar to a requested size only once the window has
+            // left fullscreen.
+            #[cfg(target_os = "linux")]
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+            #[cfg(target_os = "macos")]
+            wait_for_fullscreen_exit(window).await;
+        } else if maximized_before_mini_mode {
+            // The normal window state is kept from before maximizing.
+            window.unmaximize().context("Failed to unmaximize window")?;
+
+            #[cfg(target_os = "linux")]
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        } else {
+            client_config
+                .update_window_state(app)
+                .context("Failed to update main window state")?;
+        }
+    } else if !window.is_minimized().unwrap_or(false) {
+        client_config.mini_mode.position = Some(window.position()?);
+    }
+
+    // GTK clamps a non-resizable window to at least its default size,
+    // so Linux relies on the min/max size lock alone.
+    #[cfg(not(target_os = "linux"))]
+    window
+        .set_resizable(!enabled)
+        .context("Failed to set window resizable")?;
+
+    window
+        .set_always_on_top(enabled || client_config.always_on_top)
+        .context("Failed to set always on top")?;
+
+    window
+        .set_background_color(Some(tauri::window::Color(
+            181,
+            187,
+            198,
+            if enabled { 0 } else { 255 },
+        )))
+        .context("Failed to set window background color")?;
+
+    window
+        .set_shadow(!enabled)
+        .context("Failed to set window shadow")?;
+
+    window
+        .set_title(if enabled { "vacs - mini mode" } else { "vacs" })
+        .context("Failed to set window title")?;
+
+    // The mini mode layout is sized for zoom 1.
+    window
+        .set_zoom(if enabled {
+            1.0f64
+        } else {
+            client_config.zoom_level
+        })
+        .context("Failed to set window zoom")?;
+
+    // set_decorations applies its changes asynchronously, so it must be the last change made to
+    // the window before its size and position are updated.
+    window
+        .set_decorations(!enabled)
+        .context("Failed to set window decorations")?;
+
+    if enabled {
+        let size = client_config.mini_mode.layout.window_size();
+        lock_mini_mode_window_size(window, size)?;
+
+        // X11 window managers keep a moved window on screen at the size they know, so a main
+        // window moved near an edge is pushed back. GTK resizes after this returns.
+        if let Some(mini_mode_position) = client_config.mini_mode.position {
+            let scale_factor = window
+                .scale_factor()
+                .context("Failed to get window scale factor")?;
+            wait_for_window_size(window, size.to_physical(scale_factor)).await;
+
+            ClientConfig::set_window_position(mini_mode_position, size, app)
+                .context("Failed to set mini mode position")?;
+        }
+    } else {
+        window
+            .set_min_size(None::<PhysicalSize<u32>>)
+            .context("Failed to clear mini mode min size")?;
+        window
+            .set_max_size(None::<PhysicalSize<u32>>)
+            .context("Failed to clear mini mode max size")?;
+
+        // GTK adds the shadow of its client-side decorations to a requested size only once the
+        // decorations are back, so restoring earlier grows the content by the shadow.
+        #[cfg(target_os = "linux")]
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+        let restored_size = match client_config
+            .restore_window_state(app)
+            .context("Failed to restore main window state")?
+        {
+            Some(size) => size,
+            // Without a saved size the window would keep the mini size, which the window manager
+            // then also restores when the user un-maximizes the window.
+            None => set_default_window_size(app, window)?,
+        };
+
+        // GTK applies the size after this command returns. Until then, entering mini mode again
+        // would save the mini window size as the main window size.
+        wait_for_window_size(window, restored_size).await;
+
+        if client_config.fullscreen {
+            window
+                .set_fullscreen(true)
+                .context("Failed to enable fullscreen")?;
+        } else if maximized_before_mini_mode {
+            window.maximize().context("Failed to maximize window")?;
+        }
+    }
+
+    let persisted_client_config: PersistedClientConfig = {
+        let mut state = app_state.lock().await;
+        let client = &mut state.config.client;
+        client.position = client_config.position;
+        client.size = client_config.size;
+        client.size_is_content = client_config.size_is_content;
+        client.mini_mode.position = client_config.mini_mode.position;
+        state.mini_mode = enabled;
+        state.maximized_before_mini_mode = maximized_before_mini_mode;
+        state.config.client.clone().into()
     };
 
     let config_dir = app

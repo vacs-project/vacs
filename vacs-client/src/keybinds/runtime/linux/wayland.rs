@@ -57,6 +57,7 @@ pub enum PortalShortcutId {
     CallControl,
     ToggleRadioPrio,
     SayAgain,
+    ToggleMiniMode,
 }
 
 impl PortalShortcutId {
@@ -68,6 +69,7 @@ impl PortalShortcutId {
             PortalShortcutId::CallControl => "call_control",
             PortalShortcutId::ToggleRadioPrio => "toggle_radio_prio",
             PortalShortcutId::SayAgain => "say_again",
+            PortalShortcutId::ToggleMiniMode => "toggle_mini_mode",
         }
     }
 
@@ -81,6 +83,7 @@ impl PortalShortcutId {
             PortalShortcutId::CallControl => "Call Control (end active/accept next)",
             PortalShortcutId::ToggleRadioPrio => "Toggle Radio Priority (during active call)",
             PortalShortcutId::SayAgain => "Say Again (replay the last radio transmission)",
+            PortalShortcutId::ToggleMiniMode => "Toggle Mini Mode",
         }
     }
 
@@ -92,6 +95,7 @@ impl PortalShortcutId {
             PortalShortcutId::CallControl,
             PortalShortcutId::ToggleRadioPrio,
             PortalShortcutId::SayAgain,
+            PortalShortcutId::ToggleMiniMode,
         ]
     }
 }
@@ -106,6 +110,7 @@ impl FromStr for PortalShortcutId {
             "call_control" => Ok(PortalShortcutId::CallControl),
             "toggle_radio_prio" => Ok(PortalShortcutId::ToggleRadioPrio),
             "say_again" => Ok(PortalShortcutId::SayAgain),
+            "toggle_mini_mode" => Ok(PortalShortcutId::ToggleMiniMode),
             _ => Err(format!("unknown portal shortcut id {s}")),
         }
     }
@@ -152,6 +157,7 @@ impl From<PortalShortcutId> for PortalAction {
             PortalShortcutId::CallControl => PortalAction::CallControl,
             PortalShortcutId::ToggleRadioPrio => PortalAction::ToggleRadioPrio,
             PortalShortcutId::SayAgain => PortalAction::SayAgain,
+            PortalShortcutId::ToggleMiniMode => PortalAction::ToggleMiniMode,
         }
     }
 }
@@ -166,6 +172,7 @@ impl From<Keybind> for PortalShortcutId {
             Keybind::EndCall => PortalShortcutId::CallControl,
             Keybind::ToggleRadioPrio => PortalShortcutId::ToggleRadioPrio,
             Keybind::SayAgain => PortalShortcutId::SayAgain,
+            Keybind::ToggleMiniMode => PortalShortcutId::ToggleMiniMode,
         }
     }
 }

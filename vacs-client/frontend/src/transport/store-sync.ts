@@ -8,7 +8,13 @@ import {useStationsStore} from "../stores/stations-store.ts";
 import {PlaybackDeviceType} from "../types/audio.ts";
 import type {ClientPageConfig} from "../types/client.ts";
 import type {CallId, StationId} from "../types/generic.ts";
-import type {CallConfig, ClockMode, CplMode, RemoteStatus} from "../types/settings.ts";
+import type {
+    CallConfig,
+    ClockMode,
+    CplMode,
+    MiniModeConfig,
+    RemoteStatus,
+} from "../types/settings.ts";
 import type {RadioConfigWithLabels, TransmitConfigWithLabels} from "../types/transmit.ts";
 import {invoke, isRemote, isTauri, listen} from "./index.ts";
 import {Call} from "../types/call.ts";
@@ -40,6 +46,7 @@ type SettingsSync = {
     transmitConfig: TransmitConfigWithLabels | undefined;
     radioConfig: RadioConfigWithLabels | undefined;
     scrollCueArrowsEnabled: boolean;
+    miniModeConfig: MiniModeConfig;
 };
 
 type RadioSync = {
@@ -180,6 +187,7 @@ function applySync(payload: SyncPayload) {
                 transmitConfig: payload.state.transmitConfig,
                 radioConfig: payload.state.radioConfig,
                 scrollCueArrowsEnabled: payload.state.scrollCueArrowsEnabled,
+                miniModeConfig: payload.state.miniModeConfig,
             });
             break;
         }
@@ -303,6 +311,7 @@ function startSync(): () => void {
             transmitConfig: s.transmitConfig,
             radioConfig: s.radioConfig,
             scrollCueArrowsEnabled: s.scrollCueArrowsEnabled,
+            miniModeConfig: s.miniModeConfig,
         })),
     );
 
@@ -375,6 +384,7 @@ function broadcastAllStoreState() {
         transmitConfig: settings.transmitConfig,
         radioConfig: settings.radioConfig,
         scrollCueArrowsEnabled: settings.scrollCueArrowsEnabled,
+        miniModeConfig: settings.miniModeConfig,
     });
 
     const radio = useRadioStore.getState();

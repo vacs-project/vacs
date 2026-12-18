@@ -129,6 +129,7 @@ pub async fn keybinds_set_binding(
             Keybind::EndCall => keybinds_config.end_call = input,
             Keybind::ToggleRadioPrio => keybinds_config.toggle_radio_prio = input,
             Keybind::SayAgain => keybinds_config.say_again = input,
+            Keybind::ToggleMiniMode => keybinds_config.toggle_mini_mode = input,
             _ => {}
         }
 

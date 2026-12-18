@@ -15,6 +15,7 @@
         "width": 1000,
         "height": 753,
         "visible": false,
+        "transparent": true,
         "backgroundColor": "#B5BBC6",
         "browserExtensionsEnabled": false,
         "generalAutofillEnabled": false

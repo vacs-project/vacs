@@ -1,34 +1,63 @@
+import {ComponentChildren} from "preact";
+import {clsx} from "clsx";
 import RemoteControlSettings from "./RemoteControlSettings.tsx";
 import PlaybackSettings from "./PlaybackSettings.tsx";
 import SettingsSubPage from "./SettingsSubPage.tsx";
 import AudioHostSelector from "./AudioHostSelector.tsx";
 import CplModeSettings from "./CplModeSettings.tsx";
 import ScrollCueSettings from "./ScrollCueSettings.tsx";
+import MiniModeSettings from "./MiniModeSettings.tsx";
 
 function AdvancedPage() {
     return (
-        <SettingsSubPage title="Advanced" width="w-[45%]" className="flex flex-col overflow-y-auto">
-            <p className="w-full text-center border-b-2 border-zinc-200 uppercase font-semibold">
-                Remote Control
-            </p>
-            <div className="w-full py-3 px-4 flex flex-col gap-3">
-                <RemoteControlSettings />
+        <SettingsSubPage
+            title="Advanced"
+            width="w-[69%]"
+            className="grid grid-cols-2 content-start"
+        >
+            <div className="flex flex-col">
+                <Section title="Audio & Radio">
+                    {/* Shared label column, so the dropdowns line up. */}
+                    <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 items-center">
+                        <label htmlFor="audio-host">Audio backend</label>
+                        <AudioHostSelector />
+                        <CplModeSettings />
+                    </div>
+                    <PlaybackSettings />
+                </Section>
             </div>
-            <p className="w-full text-center border-t-2 pt-1 border-zinc-200 uppercase font-semibold">
-                Audio Backend
-            </p>
-            <div className="w-full py-2 px-4 border-b-2 border-zinc-200 flex flex-col gap-3">
-                <AudioHostSelector />
+            <div className="flex flex-col divide-y-2 divide-zinc-200 border-l-2 border-zinc-200">
+                <Section title="Mini Mode">
+                    <MiniModeSettings />
+                </Section>
+                <Section title="Interface">
+                    <ScrollCueSettings />
+                </Section>
             </div>
-            <p className="w-full text-center uppercase pt-1 font-semibold">Playback</p>
-            <div className="w-full py-3 px-4 border-b-2 border-zinc-200 flex flex-col gap-3">
-                <PlaybackSettings />
-            </div>
-            <CplModeSettings />
-            <div className="w-full py-3 px-4 flex flex-col gap-3">
-                <ScrollCueSettings />
+            <div className="col-span-2 border-t-2 border-zinc-200">
+                {/* Split like the columns above, so its controls line up with theirs. */}
+                <Section title="Remote Control" className="grid grid-cols-2 gap-x-8">
+                    <RemoteControlSettings />
+                </Section>
             </div>
         </SettingsSubPage>
+    );
+}
+
+type SectionProps = {
+    title: string;
+    className?: string;
+    children: ComponentChildren;
+};
+
+function Section({title, className, children}: SectionProps) {
+    return (
+        <div>
+            <p className="w-full text-center uppercase pt-1 font-semibold">{title}</p>
+            <div className={clsx("w-full py-3 px-4 gap-3", className ?? "flex flex-col")}>
+                {children}
+            </div>
+        </div>
     );
 }
 

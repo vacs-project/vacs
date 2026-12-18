@@ -26,8 +26,8 @@ function CplModeSettings() {
 
     return (
         <>
-            <div className="w-full flex flex-row gap-2 items-center justify-center pt-1">
-                <p className="text-center uppercase font-semibold">Couple Mode</p>
+            <div className="flex flex-row gap-2 items-center">
+                <label htmlFor="cpl-mode">Couple mode</label>
                 <Hint>
                     <p>
                         <strong>Original:</strong> Click CPL to enter Couple Mode, click a frequency
@@ -40,15 +40,12 @@ function CplModeSettings() {
                     </p>
                 </Hint>
             </div>
-            <div className="w-full py-3 px-4 border-b-2 border-zinc-200 flex flex-col gap-3">
-                <Select
-                    name="cpl-mode"
-                    className="mb-1"
-                    options={CPL_MODE_OPTIONS}
-                    selected={cplMode}
-                    onChange={handleOnChange}
-                />
-            </div>
+            <Select
+                name="cpl-mode"
+                options={CPL_MODE_OPTIONS}
+                selected={cplMode}
+                onChange={handleOnChange}
+            />
         </>
     );
 }

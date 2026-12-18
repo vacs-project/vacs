@@ -21,6 +21,7 @@ const KEYBINDS_CONFIG: KeybindsConfig = {
     endCall: null,
     toggleRadioPrio: null,
     sayAgain: null,
+    toggleMiniMode: null,
 };
 
 const DEFAULT_CAPABILITIES: Capabilities = {
@@ -142,7 +143,7 @@ describe("HotkeysConfigPage", () => {
 
         render(<HotkeysConfigPage />);
 
-        await waitFor(() => expect(screen.getAllByText("Not bound")).toHaveLength(4));
+        await waitFor(() => expect(screen.getAllByText("Not bound")).toHaveLength(5));
         expect(invokedCommands()).toContain("keybinds_get_keybinds_config");
         expect(invokedCommands()).not.toContain("keybinds_get_external_binding");
         expect(screen.getByText(HINT)).toBeTruthy();
@@ -154,12 +155,13 @@ describe("HotkeysConfigPage", () => {
 
         render(<HotkeysConfigPage />);
 
-        await waitFor(() => expect(externalBindingCalls()).toHaveLength(4));
+        await waitFor(() => expect(externalBindingCalls()).toHaveLength(5));
         expect(externalBindingCalls()).toEqual([
             {keybind: "AcceptCall"},
             {keybind: "EndCall"},
             {keybind: "ToggleRadioPrio"},
             {keybind: "SayAgain"},
+            {keybind: "ToggleMiniMode"},
         ]);
         expect(screen.queryByText(HINT)).toBeNull();
         expect(useErrorOverlayStore.getState().visible).toBe(false);
@@ -175,7 +177,7 @@ describe("HotkeysConfigPage", () => {
 
         render(<HotkeysConfigPage />);
 
-        await waitFor(() => expect(screen.getAllByText("Not bound")).toHaveLength(4));
+        await waitFor(() => expect(screen.getAllByText("Not bound")).toHaveLength(5));
         expect(invokedCommands()).not.toContain("keybinds_get_external_binding");
         expect(screen.queryByText(HINT)).toBeNull();
     });
@@ -185,7 +187,7 @@ describe("HotkeysConfigPage", () => {
         vi.stubGlobal("crypto", {randomUUID: () => "00000000-0000-4000-8000-000000000000"});
 
         render(<HotkeysConfigPage />);
-        await waitFor(() => expect(screen.getAllByText("Not bound")).toHaveLength(4));
+        await waitFor(() => expect(screen.getAllByText("Not bound")).toHaveLength(5));
 
         const field = screen.getByText("SAY AGAIN").nextElementSibling!.firstElementChild!;
         fireEvent.click(field);

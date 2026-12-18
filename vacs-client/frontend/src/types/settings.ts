@@ -31,3 +31,15 @@ export type CplMode = (typeof ALL_CPL_MODES)[number];
 export function isCplMode(value: string): value is CplMode {
     return ALL_CPL_MODES.includes(value as CplMode);
 }
+
+export const ALL_MINI_MODE_LAYOUTS = ["IndicatorLeft", "IndicatorRight", "IndicatorOnly"] as const;
+export type MiniModeLayout = (typeof ALL_MINI_MODE_LAYOUTS)[number];
+
+export function isMiniModeLayout(value: string): value is MiniModeLayout {
+    return ALL_MINI_MODE_LAYOUTS.includes(value as MiniModeLayout);
+}
+
+export type MiniModeConfig = {
+    layout: MiniModeLayout;
+    marqueeEnabled: boolean;
+};

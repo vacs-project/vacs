@@ -547,6 +547,15 @@ async fn dispatch_command(
             let app_state = app.state::<AppState>();
             dispatch(app_set_scroll_cue_arrows_enabled(app.clone(), app_state, enabled).await)
         }
+        AppGetMiniModeConfig => {
+            let app_state = app.state::<AppState>();
+            dispatch(app_get_mini_mode_config(app_state).await)
+        }
+        AppSetMiniModeConfig => {
+            let mini_mode_config = args!(args, "miniModeConfig");
+            let app_state = app.state::<AppState>();
+            dispatch(app_set_mini_mode_config(app.clone(), app_state, mini_mode_config).await)
+        }
 
         AudioGetHosts => {
             let app_state = app.state::<AppState>();
@@ -955,6 +964,7 @@ async fn dispatch_command(
         | AppUpdate
         | AppSetAlwaysOnTop
         | AppSetFullscreen
+        | AppSetMiniModeEnabled
         | AppResetWindowSize
         | AppLoadExtraClientPageConfig
         | AuthOpenOauthUrl

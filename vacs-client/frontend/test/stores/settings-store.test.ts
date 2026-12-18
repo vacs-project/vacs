@@ -12,7 +12,7 @@ const {invoke, listen} = vi.hoisted(() => ({
 vi.mock("../../src/transport", () => ({invoke, listen, isTauri: true, isRemote: () => false}));
 
 import {fetchSettings, useSettingsStore} from "../../src/stores/settings-store.ts";
-import {CallConfig} from "../../src/types/settings.ts";
+import {CallConfig, MiniModeConfig} from "../../src/types/settings.ts";
 import {RadioConfig, TransmitConfig} from "../../src/types/transmit.ts";
 
 const CALL_CONFIG: CallConfig = {
@@ -40,6 +40,8 @@ const TRANSMIT_CONFIG: TransmitConfig = {
     radioPushToTalk: null,
 };
 
+const MINI_MODE_CONFIG: MiniModeConfig = {layout: "IndicatorRight", marqueeEnabled: false};
+
 const RESPONSES: Record<string, unknown> = {
     app_get_client_page_settings: {selected: undefined, configs: {}},
     app_get_call_config: CALL_CONFIG,
@@ -49,6 +51,7 @@ const RESPONSES: Record<string, unknown> = {
     radio_get_config: RADIO_CONFIG,
     playback_get_enabled: true,
     app_get_scroll_cue_arrows_enabled: false,
+    app_get_mini_mode_config: MINI_MODE_CONFIG,
 };
 
 afterEach(() => {
@@ -59,6 +62,7 @@ afterEach(() => {
         radioConfig: undefined,
         playbackEnabled: false,
         scrollCueArrowsEnabled: true,
+        miniModeConfig: {layout: "IndicatorLeft", marqueeEnabled: true},
     });
     vi.clearAllMocks();
 });
@@ -82,6 +86,7 @@ describe("settings store", () => {
         expect(state.radioConfig).toEqual({...RADIO_CONFIG, audioForVatsim: null});
         expect(state.playbackEnabled).toBe(true);
         expect(state.scrollCueArrowsEnabled).toBe(false);
+        expect(state.miniModeConfig).toEqual(MINI_MODE_CONFIG);
     });
 
     it("fetchSettings does not query the removed say again setting", async () => {

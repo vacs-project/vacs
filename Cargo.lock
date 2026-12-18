@@ -8667,6 +8667,7 @@ dependencies = [
  "keyring-core",
  "log",
  "notify-debouncer-full",
+ "objc2-app-kit",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "open",

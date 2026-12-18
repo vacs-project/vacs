@@ -883,3 +883,149 @@ type RingSoundLabel = "Ring" | "Priority ring";
 // While the ring sounds are still being fetched both rows render a paragraph
 // instead, so this matches nothing rather than the wrong row.
 const ringSoundRow = (label: RingSoundLabel) => `//p[text()="${label}"]/following-sibling::div[1]`;
+
+/**
+ * The mini mode layout: the direct child of #root carrying the window
+ * background color. App renders it in place of the main layout.
+ */
+const MINI_MODE = '//div[@id="root"]/div[contains(@class, "bg-[#B5BBC6]")]';
+
+export function miniMode(browser: WebdriverIO.Browser): ChainablePromiseElement {
+    return browser.$(MINI_MODE);
+}
+
+/** The connection status indicator inside the mini mode layout, which leaves the mini mode. */
+export function miniModeIndicator(browser: WebdriverIO.Browser): ChainablePromiseElement {
+    return browser.$(`${MINI_MODE}/div[@title="Toggle mini mode"]`);
+}
+
+/**
+ * The connection status indicator in the clock of the main layout, which
+ * enters the mini mode. Scoped to the clock, whose title is the clock mode's,
+ * so the mini mode's own indicator cannot match.
+ */
+export function mainModeIndicator(browser: WebdriverIO.Browser): ChainablePromiseElement {
+    return browser.$(
+        '//div[contains(@title, "Click to switch to")]//div[@title="Toggle mini mode"]',
+    );
+}
+
+/**
+ * The element in a mini mode call queue slot (0 or 1): a button while the slot
+ * holds a call, an empty placeholder div otherwise. The slot row is the mini
+ * mode's only gap-3 child; its DOM order stays slot 0, slot 1 even where the
+ * IndicatorRight layout reverses it visually.
+ */
+export function miniModeSlot(browser: WebdriverIO.Browser, index: 0 | 1): ChainablePromiseElement {
+    return browser.$(`${MINI_MODE}/div[contains(@class, "gap-3")]/*[${index + 1}]`);
+}
+
+/** All call buttons the mini mode shows. */
+export function miniModeButtons(browser: WebdriverIO.Browser): ChainablePromiseArray {
+    return browser.$$(`${MINI_MODE}//button`);
+}
+
+/**
+ * Waits until a mini mode slot is a call button labeled with the given name.
+ * Labels go through MarqueeText, which may show a scrolled excerpt but always
+ * carries the full label as its span's title.
+ */
+export async function waitForMiniModeSlot(
+    browser: WebdriverIO.Browser,
+    index: 0 | 1,
+    label: string,
+): Promise<void> {
+    await browser.waitUntil(
+        async () => {
+            const slot = miniModeSlot(browser, index);
+            return (
+                (await slot.isExisting()) &&
+                (await slot.getTagName()) === "button" &&
+                (await slot.$(`.//span[@title="${label}"]`).isExisting())
+            );
+        },
+        {timeoutMsg: `Mini mode slot ${index} did not show ${label}`},
+    );
+}
+
+/** Waits until a mini mode slot is the empty placeholder. */
+export async function waitForEmptyMiniModeSlot(
+    browser: WebdriverIO.Browser,
+    index: 0 | 1,
+): Promise<void> {
+    await browser.waitUntil(
+        async () => {
+            const slot = miniModeSlot(browser, index);
+            return (await slot.isExisting()) && (await slot.getTagName()) === "div";
+        },
+        {timeoutMsg: `Mini mode slot ${index} did not become empty`},
+    );
+}
+
+/**
+ * Presses and releases the primary mouse button on an element without moving.
+ * The mini mode indicator acts on mouseup, after the drag hook has seen the
+ * mousedown, so click(), which fires neither, cannot operate it. Both events
+ * carry the same screen position, which the drag hook reads as a click.
+ */
+export async function pressAndRelease(
+    browser: WebdriverIO.Browser,
+    element: ChainablePromiseElement,
+): Promise<void> {
+    const el = await element;
+    await browser.execute((node: HTMLElement) => {
+        const rect = node.getBoundingClientRect();
+        const init: MouseEventInit = {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+            clientX: rect.x + rect.width / 2,
+            clientY: rect.y + rect.height / 2,
+            screenX: 100,
+            screenY: 100,
+        };
+        node.dispatchEvent(new MouseEvent("mousedown", {...init, buttons: 1}));
+        node.dispatchEvent(new MouseEvent("mouseup", {...init, buttons: 0}));
+    }, el);
+}
+
+/**
+ * Leaves the mini mode and enters it again as fast as a double click would:
+ * presses and releases the mini indicator, then clicks the main layout's
+ * indicator in the first animation frame it exists, all inside one script so
+ * no WebDriver round trip widens the gap. Returns whether the main indicator
+ * appeared within the timeout.
+ */
+export async function leaveAndReenterMiniMode(
+    browser: WebdriverIO.Browser,
+    timeoutMs: number = 5_000,
+): Promise<boolean> {
+    const mini = await miniModeIndicator(browser);
+    return browser.execute(
+        async (node: HTMLElement, mainSelector: string, timeout: number) => {
+            const init: MouseEventInit = {
+                bubbles: true,
+                cancelable: true,
+                button: 0,
+                screenX: 100,
+                screenY: 100,
+            };
+            node.dispatchEvent(new MouseEvent("mousedown", {...init, buttons: 1}));
+            node.dispatchEvent(new MouseEvent("mouseup", {...init, buttons: 0}));
+            const deadline = Date.now() + timeout;
+            while (Date.now() < deadline) {
+                const main = document.querySelector<HTMLElement>(mainSelector);
+                if (main !== null) {
+                    main.click();
+                    return true;
+                }
+                await new Promise(resolve => requestAnimationFrame(resolve));
+            }
+            return false;
+        },
+        mini,
+        // CSS twin of mainModeIndicator: the clock's indicator, never the mini one.
+        '[title*="Click to switch to"] [title="Toggle mini mode"]',
+        timeoutMs,
+    );
+}

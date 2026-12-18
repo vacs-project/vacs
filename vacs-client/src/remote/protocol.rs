@@ -189,6 +189,9 @@ pub enum RemoteCommand {
     AppSetSplitProfileWidth,
     AppGetScrollCueArrowsEnabled,
     AppSetScrollCueArrowsEnabled,
+    AppGetMiniModeConfig,
+    AppSetMiniModeConfig,
+    AppSetMiniModeEnabled,
 
     AudioGetHosts,
     AudioSetHost,
@@ -271,6 +274,7 @@ impl RemoteCommand {
                 | Self::AppUpdate
                 | Self::AppSetAlwaysOnTop
                 | Self::AppSetFullscreen
+                | Self::AppSetMiniModeEnabled
                 | Self::AppResetWindowSize
                 | Self::AppLoadExtraClientPageConfig
                 | Self::AudioPickRingSound
@@ -545,5 +549,30 @@ mod tests {
                 event: RemoteEvent::SignalingCallInvitation
             }
         ));
+    }
+    #[test]
+    fn mini_mode_commands_parse_and_only_toggling_is_desktop_only() {
+        for (name, cmd, desktop_only) in [
+            (
+                "app_get_mini_mode_config",
+                RemoteCommand::AppGetMiniModeConfig,
+                false,
+            ),
+            (
+                "app_set_mini_mode_config",
+                RemoteCommand::AppSetMiniModeConfig,
+                false,
+            ),
+            (
+                "app_set_mini_mode_enabled",
+                RemoteCommand::AppSetMiniModeEnabled,
+                true,
+            ),
+        ] {
+            let parsed: RemoteCommand =
+                serde_json::from_value(serde_json::Value::String(name.into())).expect(name);
+            assert_eq!(parsed, cmd);
+            assert_eq!(parsed.is_desktop_only(), desktop_only, "{name}");
+        }
     }
 }

@@ -24,6 +24,7 @@ function HotkeysConfigPage() {
     const [endCall, setEndCall] = useState<Keybind | undefined>(undefined);
     const [toggleRadioPrio, setToggleRadioPrio] = useState<Keybind | undefined>(undefined);
     const [sayAgain, setSayAgain] = useState<Keybind | undefined>(undefined);
+    const [toggleMiniMode, setToggleMiniMode] = useState<Keybind | undefined>(undefined);
 
     useEffect(() => {
         const fetchConfig = async () => {
@@ -33,6 +34,7 @@ function HotkeysConfigPage() {
                 setEndCall(await inputToKeybind(config.endCall));
                 setToggleRadioPrio(await inputToKeybind(config.toggleRadioPrio));
                 setSayAgain(await inputToKeybind(config.sayAgain));
+                setToggleMiniMode(await inputToKeybind(config.toggleMiniMode));
             } catch {}
         };
 
@@ -76,6 +78,12 @@ function HotkeysConfigPage() {
                     label="SAY AGAIN"
                     keybind={sayAgain}
                     setKeybind={setSayAgain}
+                />
+                <KeybindField
+                    type="ToggleMiniMode"
+                    label="Toggle mini mode"
+                    keybind={toggleMiniMode}
+                    setKeybind={setToggleMiniMode}
                 />
             </div>
         </SettingsSubPage>

@@ -6,6 +6,7 @@ export type RemoteCommand =
     | "app_frontend_ready"
     | "app_get_call_config"
     | "app_get_client_page_settings"
+    | "app_get_mini_mode_config"
     | "app_get_scroll_cue_arrows_enabled"
     | "app_load_extra_client_page_config"
     | "app_load_test_profile"
@@ -27,6 +28,8 @@ export type RemoteCommand =
     | "app_set_clock_mode"
     | "app_get_cpl_mode"
     | "app_set_cpl_mode"
+    | "app_set_mini_mode_config"
+    | "app_set_mini_mode_enabled"
     | "app_set_split_profile_width"
     | "audio_get_devices"
     | "audio_get_hosts"
@@ -139,8 +142,9 @@ export type RemoteEvent =
     | "remote:status"
     | "playback:clips-modified"
     | "playback:progress"
-    // Desktop only: the Rust RemoteEvent enum deliberately omits it, so remotes never subscribe.
-    | "playback:say-again";
+    // Desktop only: the Rust RemoteEvent enum deliberately omits them, so remotes never subscribe.
+    | "playback:say-again"
+    | "app:toggle-mini-mode";
 
 export type InvokeArgs = Record<string, unknown>;
 

@@ -219,6 +219,33 @@ export function readPersistedClientSettings(): string | undefined {
     return existsSync(file) ? readFileSync(file, "utf-8") : undefined;
 }
 
+/**
+ * The plain key/value pairs of one table of the persisted client settings
+ * (e.g. "client.mini_mode.position"), with values as written (strings keep
+ * their quotes). Undefined while the file or the table does not exist. Only
+ * understands the `[table]` and `key = value` lines the client writes.
+ */
+export function readPersistedClientTable(table: string): Record<string, string> | undefined {
+    const settings = readPersistedClientSettings();
+    if (settings === undefined) return undefined;
+    let current: string | undefined;
+    let entries: Record<string, string> | undefined;
+    for (const raw of settings.split("\n")) {
+        const line = raw.trim();
+        const header = /^\[([^\]]+)\]$/.exec(line);
+        if (header !== null) {
+            current = header[1];
+            if (current === table) entries = {};
+            continue;
+        }
+        const pair = /^([A-Za-z0-9_]+)\s*=\s*(.+)$/.exec(line);
+        if (pair !== null && current === table && entries !== undefined) {
+            entries[pair[1]] = pair[2];
+        }
+    }
+    return entries;
+}
+
 /** Drops the persisted client settings, so a spec starts from a known file. */
 export function clearPersistedClientSettings(): void {
     rmSync(path.join(APP_CONFIG_DIR, "client.toml"), {force: true});
@@ -280,6 +307,12 @@ export function reapRecordedApps(): void {
 
 async function retireInstance(instance: AppInstance): Promise<void> {
     const proc = owned.get(instance.name);
+    // A spec that quit the app gracefully left an exited child, whose exit
+    // event has already fired and would never resolve the wait below.
+    if (proc !== undefined && (proc.exitCode !== null || proc.signalCode !== null)) {
+        owned.delete(instance.name);
+        return;
+    }
     if (proc !== undefined) {
         const exited = new Promise<void>(resolve => proc.once("exit", () => resolve()));
         if (proc.pid !== undefined) {

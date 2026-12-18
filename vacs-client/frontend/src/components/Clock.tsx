@@ -4,6 +4,7 @@ import {useSettingsStore} from "../stores/settings-store.ts";
 import {invokeStrict} from "../error.ts";
 import {useAsyncDebounce} from "../hooks/debounce-hook.ts";
 import {ClockMode} from "../types/settings.ts";
+import {enterMiniMode} from "../hooks/mini-mode-hook.ts";
 
 type TimeState = {
     hours: string;
@@ -71,6 +72,11 @@ function Clock() {
         } catch {}
     });
 
+    const handleIndicatorClick = (e: MouseEvent) => {
+        e.stopPropagation();
+        enterMiniMode();
+    };
+
     const title =
         mode === "Realtime"
             ? "Updates every second. Click to switch to Relaxed."
@@ -91,7 +97,7 @@ function Clock() {
             </div>
             <div className="h-1/2 flex items-center justify-between">
                 <div className="h-full py-1.5 pl-0.5">
-                    <ConnectionStatusIndicator />
+                    <ConnectionStatusIndicator onClick={handleIndicatorClick} />
                 </div>
                 <p className="font-bold leading-3 tracking-wider text-xl text-gray-500">
                     {mode === "Day" ? time.day : time.seconds}

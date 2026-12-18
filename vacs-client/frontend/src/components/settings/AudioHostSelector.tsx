@@ -39,7 +39,6 @@ function AudioHostSelector() {
     return (
         <Select
             name="audio-host"
-            className="mb-1"
             options={hosts}
             selected={host}
             onChange={handleOnChange}

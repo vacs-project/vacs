@@ -13,7 +13,7 @@
           "identifier": "e2e-wdio",
           "description": "WebDriver automation permissions; E2E builds only",
           "windows": ["main"],
-          "permissions": ["wdio:default", "wdio-webdriver:default"]
+          "permissions": ["wdio:default", "wdio-webdriver:default", "core:window:allow-set-size"]
         }
       ]
     }

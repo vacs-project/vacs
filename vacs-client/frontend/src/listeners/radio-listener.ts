@@ -5,7 +5,7 @@ import {usePlaybackStore} from "../stores/playback-store.ts";
 import {invokeStrict} from "../error.ts";
 
 export function setupRadioListener() {
-    const {setRadioState} = useRadioStore.getState();
+    const {setRadioState, setPrio, setImplicitPrio} = useRadioStore.getState();
 
     const unlistenFns: Promise<UnlistenFn>[] = [];
 
@@ -20,6 +20,10 @@ export function setupRadioListener() {
                     usePlaybackStore.getState().actions.setStatus(undefined);
                 }
             }),
+        );
+        unlistenFns.push(listen<boolean>("audio:radio-prio", event => setPrio(event.payload)));
+        unlistenFns.push(
+            listen<boolean>("audio:implicit-radio-prio", event => setImplicitPrio(event.payload)),
         );
     };
 

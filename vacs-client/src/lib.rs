@@ -24,6 +24,7 @@ use crate::app::state::keybinds::AppStateKeybindsExt;
 use crate::app::state::playback::AppStatePlaybackExt;
 use crate::app::state::radio::AppStateRadioExt;
 use crate::app::state::{AppState, AppStateInner};
+use crate::app::window::WindowProvider;
 use crate::audio::manager::AudioManagerHandle;
 use crate::build::VersionInfo;
 use crate::config::{CLIENT_SETTINGS_FILE_NAME, Persistable};
@@ -175,6 +176,7 @@ pub fn run() {
             app::commands::app_get_client_page_settings,
             app::commands::app_get_clock_mode,
             app::commands::app_get_cpl_mode,
+            app::commands::app_get_mini_mode_config,
             app::commands::app_get_scroll_cue_arrows_enabled,
             app::commands::app_get_version,
             app::commands::app_load_extra_client_page_config,
@@ -191,6 +193,8 @@ pub fn run() {
             app::commands::app_set_clock_mode,
             app::commands::app_set_cpl_mode,
             app::commands::app_set_fullscreen,
+            app::commands::app_set_mini_mode_config,
+            app::commands::app_set_mini_mode_enabled,
             app::commands::app_set_scroll_cue_arrows_enabled,
             app::commands::app_set_selected_client_page_config,
             app::commands::app_set_split_profile_width,
@@ -294,14 +298,31 @@ pub fn run() {
             if let RunEvent::WindowEvent {event: WindowEvent::CloseRequested {..}, ..} = event {
                 let app_handle = app_handle.clone();
                 tauri::async_runtime::block_on(async move {
-                    app_handle
-                        .state::<HttpState>()
-                        .persist()
-                        .expect("Failed to persist http state");
+                    if let Err(err) = app_handle.state::<HttpState>().persist() {
+                        log::error!("Failed to persist http state: {err:#}");
+                    }
 
-                    let mut client_config = app_handle.state::<AppState>().lock().await.config.client.clone();
-                    if !client_config.fullscreen {
-                        match client_config.update_window_state(&app_handle) {
+                    let (mut client_config, mini_mode) = {
+                        let state = app_handle.state::<AppState>();
+                        let state = state.lock().await;
+                        (state.config.client.clone(), state.mini_mode)
+                    };
+                    let minimized = app_handle
+                        .window()
+                        .is_ok_and(|window| window.is_minimized().unwrap_or(false));
+                    let window_state = if mini_mode && minimized {
+                        None
+                    } else if mini_mode {
+                        Some(WindowProvider::position(&app_handle).map(|position| {
+                            client_config.mini_mode.position = Some(position);
+                        }))
+                    } else if !client_config.fullscreen {
+                        Some(client_config.update_window_state(&app_handle))
+                    } else {
+                        None
+                    };
+                    if let Some(window_state) = window_state {
+                        match window_state {
                             Ok(()) => {
                                 let config_dir = app_handle
                                     .path()

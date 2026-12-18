@@ -1,5 +1,6 @@
 import {useEffect} from "preact/hooks";
 import {invoke, isTauri} from "../transport";
+import {useMiniModeStore} from "../stores/mini-mode-store.ts";
 
 const ZoomFactor = 0.05;
 const BrowserZoomStorageKey = "vacs-remote-zoom-level";
@@ -8,7 +9,7 @@ type ZoomChange = "increase" | "decrease" | "reset";
 
 export function useZoomHotkey() {
     async function handleZoomKeyDown(event: KeyboardEvent) {
-        if (!(event.ctrlKey || event.metaKey)) return;
+        if (!(event.ctrlKey || event.metaKey) || useMiniModeStore.getState().enabled) return;
 
         const key = event.key;
         const code = event.code;
