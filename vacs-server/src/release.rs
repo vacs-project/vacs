@@ -7,7 +7,7 @@ use crate::release::catalog::{BundleType, Catalog, ReleaseAsset, ReleaseMeta};
 use crate::release::policy::Policy;
 use semver::Version;
 use std::sync::Arc;
-use vacs_protocol::http::version::{Release, ReleaseChannel};
+use vacs_protocol::http::version::{LatestRelease, Release, ReleaseChannel};
 
 pub struct UpdateChecker {
     catalog: Arc<dyn Catalog>,
@@ -92,6 +92,22 @@ impl UpdateChecker {
         Ok(Some(release))
     }
 
+    /// The newest stable release that offers installers, for the landing page.
+    pub async fn latest_stable(&self) -> Result<Option<LatestRelease>, AppError> {
+        Ok(self
+            .catalog
+            .list(ReleaseChannel::Stable)
+            .await?
+            .into_iter()
+            .filter(|m| !m.downloads.is_empty())
+            .max_by(|a, b| a.version.cmp(&b.version))
+            .map(|m| LatestRelease {
+                version: m.version.to_string(),
+                pub_date: m.pub_date,
+                downloads: m.downloads,
+            }))
+    }
+
     /// Repopulate the release catalog, ignoring its cache TTL.
     pub async fn refresh_catalog(&self) -> Result<(), AppError> {
         self.catalog.refresh().await
@@ -108,5 +124,54 @@ impl Default for UpdateChecker {
             Arc::new(FileCatalog::new("releases.toml").unwrap()),
             Policy::new("policy.toml").unwrap(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn checker(manifest: &str) -> UpdateChecker {
+        let mut manifest_file = tempfile::NamedTempFile::new().unwrap();
+        manifest_file.write_all(manifest.as_bytes()).unwrap();
+        let mut policy_file = tempfile::NamedTempFile::new().unwrap();
+        writeln!(policy_file, "compatible_protocol_range = \"*\"").unwrap();
+        UpdateChecker::new(
+            Arc::new(FileCatalog::new(manifest_file.path()).unwrap()),
+            Policy::new(policy_file.path()).unwrap(),
+        )
+    }
+
+    fn release(version: &str) -> String {
+        format!(
+            r#"
+[[stable]]
+version = "{version}"
+
+[[stable.assets]]
+name = "vacs_{version}_x64-setup.exe"
+target = "windows"
+arch = "x86_64"
+bundle_type = "nsis"
+url = "https://example.test/vacs_{version}_x64-setup.exe"
+signature = "sig"
+"#
+        )
+    }
+
+    #[tokio::test]
+    async fn latest_stable_picks_the_highest_version() {
+        let manifest = format!("{}{}", release("2.9.0"), release("3.0.0"));
+        let latest = checker(&manifest).latest_stable().await.unwrap().unwrap();
+
+        assert_eq!(latest.version, "3.0.0");
+        assert_eq!(latest.downloads.len(), 1);
+        assert_eq!(latest.downloads[0].name, "vacs_3.0.0_x64-setup.exe");
+    }
+
+    #[tokio::test]
+    async fn latest_stable_is_none_without_releases() {
+        assert!(checker("").latest_stable().await.unwrap().is_none());
     }
 }

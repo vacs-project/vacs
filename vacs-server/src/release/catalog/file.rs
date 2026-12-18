@@ -8,7 +8,7 @@ use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
 use std::str::FromStr;
-use vacs_protocol::http::version::ReleaseChannel;
+use vacs_protocol::http::version::{ReleaseChannel, ReleaseDownload};
 
 #[derive(Debug)]
 pub struct FileCatalog {
@@ -125,6 +125,15 @@ fn assign_channel(ch: ReleaseChannel, items: Vec<ManifestRelease>) -> Vec<Releas
     items
         .into_iter()
         .map(|r| ReleaseMeta {
+            downloads: r
+                .assets
+                .iter()
+                .filter(|a| !a.name.is_empty())
+                .map(|a| ReleaseDownload {
+                    name: a.name.clone(),
+                    url: a.url.clone(),
+                })
+                .collect(),
             id: r.id,
             version: r.version,
             channel: ch,

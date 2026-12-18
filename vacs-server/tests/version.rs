@@ -46,3 +46,22 @@ async fn update_check_accepts_the_reload_action_queries() {
         );
     }
 }
+
+/// The landing page reads this cross-origin; the body depends on the local release manifest.
+#[tokio::test]
+async fn latest_release_is_public_cacheable_and_cross_origin() {
+    let env = TestEnv::builder().build().await;
+    let resp = reqwest::Client::new()
+        .get(format!("{}/version/latest", env.http_base_url()))
+        .header("Origin", "https://vacs.network")
+        .send()
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        resp.status(),
+        StatusCode::OK | StatusCode::NO_CONTENT
+    ));
+    assert_eq!(resp.headers()["access-control-allow-origin"], "*");
+    assert_eq!(resp.headers()["cache-control"], "public, max-age=300");
+}
