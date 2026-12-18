@@ -1,10 +1,19 @@
 use crate::state::AppState;
 use axum::Router;
+use axum::http::Method;
 use axum::routing::get;
 use std::sync::Arc;
+use tower_http::cors::{Any, CorsLayer};
 
 pub fn routes() -> Router<Arc<AppState>> {
-    Router::new().route("/update", get(get::update))
+    Router::new().route("/update", get(get::update)).route(
+        "/latest",
+        get(get::latest).layer(
+            CorsLayer::new()
+                .allow_origin(Any)
+                .allow_methods([Method::GET]),
+        ),
+    )
 }
 
 mod get {
@@ -15,6 +24,8 @@ mod get {
     use crate::state::AppState;
     use axum::extract::{Query, State};
     use axum::http::StatusCode;
+    use axum::http::header::CACHE_CONTROL;
+    use axum::response::{IntoResponse, Response};
     use axum_client_ip::ClientIp;
     use semver::Version;
     use serde::Deserialize;
@@ -28,6 +39,21 @@ mod get {
         arch: String,
         bundle_type: BundleType,
         channel: Option<ReleaseChannel>,
+    }
+
+    pub async fn latest(
+        State(state): State<Arc<AppState>>,
+        ClientIp(client_ip): ClientIp,
+    ) -> Result<Response, AppError> {
+        if let Err(until) = state.rate_limiters().check_version_update(client_ip) {
+            return Err(AppError::TooManyRequests(until.as_secs()));
+        }
+
+        let body = match state.updates.latest_stable().await? {
+            Some(release) => MaybeJsonOrProblem::ok(release),
+            None => MaybeJsonOrProblem::no_content(),
+        };
+        Ok(([(CACHE_CONTROL, "public, max-age=300")], body).into_response())
     }
 
     pub async fn update(

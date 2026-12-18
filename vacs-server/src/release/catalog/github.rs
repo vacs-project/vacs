@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::fmt::{Debug, Formatter};
 use std::num::NonZeroUsize;
 use std::time::{Duration, Instant};
-use vacs_protocol::http::version::ReleaseChannel;
+use vacs_protocol::http::version::{ReleaseChannel, ReleaseDownload};
 
 pub use crate::config::GitHubCredentials;
 
@@ -381,6 +381,11 @@ impl GitHubCatalog {
             notes: release.body.clone(),
             pub_date: release.published_at.map(|t| t.to_string()),
             assets,
+            downloads: release
+                .assets
+                .iter()
+                .filter_map(|a| self.filter_map_release_download(a))
+                .collect(),
         };
 
         tracing::trace!(
@@ -410,6 +415,17 @@ impl GitHubCatalog {
                 .to_string(),
             url: asset.browser_download_url.to_string(),
             signature: None, // Lazy-loaded on demand
+        })
+    }
+
+    fn filter_map_release_download(&self, asset: &OctocrabAsset) -> Option<ReleaseDownload> {
+        if !regex!(r"(?i)\.(exe|dmg|deb|rpm|appimage)$").is_match(asset.name.as_str()) {
+            return None;
+        }
+
+        Some(ReleaseDownload {
+            name: asset.name.clone(),
+            url: asset.browser_download_url.to_string(),
         })
     }
 
@@ -702,6 +718,36 @@ mod tests {
         let catalog = catalog_for(&server).await;
 
         assert_eq!(stable_versions(&catalog).await, vec![Version::new(2, 8, 0)]);
+    }
+
+    #[test(tokio::test)]
+    async fn installers_are_downloads_but_not_updater_assets() {
+        let server = github_api().await;
+        let base = server.uri();
+        serve_releases(
+            &server,
+            vec![release(1, "2.8.0", false, &bundles("2.8.0"), &base)],
+            None,
+        )
+        .await;
+        let catalog = catalog_for(&server).await;
+
+        let meta = catalog
+            .list(ReleaseChannel::Stable)
+            .await
+            .unwrap()
+            .remove(0);
+        let names: Vec<_> = meta.downloads.iter().map(|d| d.name.as_str()).collect();
+
+        assert!(names.contains(&"vacs_2.8.0_aarch64.dmg"));
+        assert!(names.contains(&"vacs_2.8.0_x64.dmg"));
+        assert!(names.contains(&"vacs_2.8.0_x64-setup.exe"));
+        assert!(
+            names
+                .iter()
+                .all(|n| !n.ends_with(".sig") && !n.ends_with(".tar.gz"))
+        );
+        assert!(meta.assets.iter().all(|a| !a.name.ends_with(".dmg")));
     }
 
     #[test(tokio::test)]

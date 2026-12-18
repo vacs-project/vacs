@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
-use vacs_protocol::http::version::ReleaseChannel;
+use vacs_protocol::http::version::{ReleaseChannel, ReleaseDownload};
 
 #[async_trait]
 pub trait Catalog: Send + Sync + 'static {
@@ -85,6 +85,10 @@ pub struct ReleaseMeta {
     pub notes: Option<String>,
     pub pub_date: Option<String>,
     pub assets: Vec<ReleaseAsset>,
+    /// Installers offered to humans. Kept apart from `assets`, which only holds what the updater
+    /// can install.
+    #[serde(default)]
+    pub downloads: Vec<ReleaseDownload>,
 }
 
 impl Debug for ReleaseMeta {
@@ -97,6 +101,7 @@ impl Debug for ReleaseMeta {
             .field("has_notes", &self.notes.is_some())
             .field("pub_date", &self.pub_date)
             .field("assets", &self.assets)
+            .field("downloads", &self.downloads.len())
             .finish_non_exhaustive()
     }
 }
