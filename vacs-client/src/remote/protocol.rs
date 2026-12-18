@@ -171,6 +171,7 @@ pub enum RemoteCommand {
     AppQuit,
     AppUpdate,
     AppPlatformCapabilities,
+    AppGetAlwaysOnTop,
     AppSetAlwaysOnTop,
     AppSetFullscreen,
     AppResetWindowSize,

@@ -258,6 +258,39 @@ describe("Mini mode", function () {
         }
     });
 
+    it("should keep always on top and the plain title across settings and mini mode", async () => {
+        const app = getClient("clientA");
+        const alwaysOnTopButton = () => app.$('//button[.//p[contains(., "Always")]]');
+        const isBlue = async () =>
+            /blue/.test((await alwaysOnTopButton().getAttribute("class")) ?? "");
+
+        await click(app, app.$(SETTINGS_BUTTON));
+        await alwaysOnTopButton().waitForDisplayed();
+        await click(app, alwaysOnTopButton());
+        await app.waitUntil(isBlue, {timeoutMsg: "Always on Top did not turn on"});
+        await click(app, app.$(SETTINGS_BUTTON));
+        await app.$('//p[text()="Settings"]').waitForDisplayed({reverse: true});
+
+        await click(app, app.$(SETTINGS_BUTTON));
+        await alwaysOnTopButton().waitForDisplayed();
+        await app.waitUntil(isBlue, {timeoutMsg: "Reopened settings show Always on Top off"});
+        await click(app, app.$(SETTINGS_BUTTON));
+        await app.$('//p[text()="Settings"]').waitForDisplayed({reverse: true});
+
+        const before = await windowState(app);
+        if (before.title !== "vacs" || (ALWAYS_ON_TOP_OBSERVABLE && !before.alwaysOnTop)) {
+            throw new Error(`Always on Top did not apply: ${JSON.stringify(before)}`);
+        }
+
+        await enterMiniMode(app);
+        await leaveMiniMode(app);
+        await waitForWindowSize(app, before.width, before.height, "on leaving the mini mode");
+        const after = await windowState(app);
+        if (after.title !== "vacs" || (ALWAYS_ON_TOP_OBSERVABLE && !after.alwaysOnTop)) {
+            throw new Error(`Leaving mini mode lost Always on Top: ${JSON.stringify(after)}`);
+        }
+    });
+
     it("should switch to and from mini mode on the toggle keybind event", async () => {
         const app = getClient("clientA");
         const before = await windowState(app);

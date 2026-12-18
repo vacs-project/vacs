@@ -15,6 +15,7 @@ export type RemoteCommand =
     | "app_platform_capabilities"
     | "app_quit"
     | "app_reset_window_size"
+    | "app_get_always_on_top"
     | "app_set_always_on_top"
     | "app_set_call_config"
     | "app_set_fullscreen"

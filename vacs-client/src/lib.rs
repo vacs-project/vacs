@@ -188,6 +188,7 @@ pub fn run() {
             app::commands::app_process_id,
             app::commands::app_quit,
             app::commands::app_reset_window_size,
+            app::commands::app_get_always_on_top,
             app::commands::app_set_always_on_top,
             app::commands::app_set_call_config,
             app::commands::app_set_clock_mode,

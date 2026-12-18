@@ -6,7 +6,8 @@ use std::sync::OnceLock;
 ///
 /// Different platforms have different capabilities due to OS-level restrictions:
 /// - **Windows/macOS**: Full keybind listener and emitter support
-/// - **Linux Wayland**: Listener support via XDG portal, but no emitter (security model)
+/// - **Linux Wayland**: Listener support via XDG portal, but no emitter (security model); always
+///   on top only through the "vacs window behavior" KWin script
 /// - **Linux X11**: Listener via XInput2 raw events
 /// - **Linux Unknown**: No display server detected, stub implementations
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -56,8 +57,17 @@ impl Capabilities {
             }
         };
 
+        #[cfg(target_os = "linux")]
+        let always_on_top = match platform {
+            Platform::LinuxWayland => check_kwin_window_behavior_script(),
+            _ => true,
+        };
+
+        #[cfg(not(target_os = "linux"))]
+        let always_on_top = true;
+
         Self {
-            always_on_top: !matches!(platform, Platform::LinuxWayland),
+            always_on_top,
             keybind_listener,
             // X11 emits via the XTest extension; Wayland has no injection API
             keybind_emitter: matches!(
@@ -123,6 +133,53 @@ fn check_wayland_global_shortcuts_portal() -> bool {
         tokio::task::block_in_place(|| handle.block_on(probe_portal()))
     } else {
         tauri::async_runtime::block_on(probe_portal())
+    }
+}
+
+#[cfg(target_os = "linux")]
+const KWIN_WINDOW_BEHAVIOR_SCRIPT_ID: &str = "vacs-window-behavior";
+
+#[cfg(target_os = "linux")]
+fn check_kwin_window_behavior_script() -> bool {
+    log::debug!("Checking whether the KWin window behavior script is loaded");
+
+    let probe_script = async || -> bool {
+        use ashpd::zbus;
+
+        let probe = async {
+            let connection = zbus::Connection::session().await?;
+            let proxy = zbus::Proxy::new(
+                &connection,
+                "org.kde.KWin",
+                "/Scripting",
+                "org.kde.kwin.Scripting",
+            )
+            .await?;
+            proxy
+                .call::<_, _, bool>("isScriptLoaded", &(KWIN_WINDOW_BEHAVIOR_SCRIPT_ID,))
+                .await
+        };
+
+        match tokio::time::timeout(std::time::Duration::from_secs(5), probe).await {
+            Ok(Ok(loaded)) => {
+                log::debug!("KWin window behavior script loaded: {loaded}");
+                loaded
+            }
+            Ok(Err(err)) => {
+                log::debug!("KWin window behavior script check failed: {err}");
+                false
+            }
+            Err(_) => {
+                log::warn!("KWin window behavior script check timed out");
+                false
+            }
+        }
+    };
+
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        tokio::task::block_in_place(|| handle.block_on(probe_script()))
+    } else {
+        tauri::async_runtime::block_on(probe_script())
     }
 }
 
