@@ -15,7 +15,8 @@ Thanks for your interest in contributing to vacs! This guide will help you get a
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
   libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
-  libssl-dev libasound2-dev libgtk-3-dev libopus-dev \
+  libssl-dev libasound2-dev libgtk-3-dev \
+  libpipewire-0.3-dev libspa-0.2-dev \
   cmake patchelf
 ```
 
@@ -23,8 +24,8 @@ sudo apt-get install -y --no-install-recommends \
 
 ```sh
 sudo dnf install webkit2gtk4.1-devel libappindicator-gtk3-devel \
-  librsvg2-devel openssl-devel alsa-lib-devel gtk3-devel opus-devel \
-  cmake patchelf
+  librsvg2-devel openssl-devel alsa-lib-devel gtk3-devel \
+  pipewire-devel cmake patchelf
 ```
 
 #### macOS
@@ -32,7 +33,7 @@ sudo dnf install webkit2gtk4.1-devel libappindicator-gtk3-devel \
 Install [Homebrew](https://brew.sh/), then:
 
 ```sh
-brew install opus
+brew install cmake
 ```
 
 #### Windows
