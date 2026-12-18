@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.2.0](https://github.com/vacs-project/vacs/compare/vacs-client-v3.1.0...vacs-client-v3.2.0) (2026-12-18)
+
+
+### Features
+
+* **vacs-client:** add mini mode ([#1487](https://github.com/vacs-project/vacs/issues/1487)) ([a3dc196](https://github.com/vacs-project/vacs/commit/a3dc196d8873fcc8998fca2a02ef2d29d2e883d8))
+* **vacs-client:** support the KWin window behavior script on Wayland ([#1488](https://github.com/vacs-project/vacs/issues/1488)) ([04a2e91](https://github.com/vacs-project/vacs/commit/04a2e91523f12dcd7c88690afc694366c925bf1d))
+
+
+### Bug Fixes
+
+* **vacs-client:** correct the linux package dependencies and drop the unused opus installs ([#1490](https://github.com/vacs-project/vacs/issues/1490)) ([15569db](https://github.com/vacs-project/vacs/commit/15569db55c0d56cf3dbd278abb750f23fff4f92f))
+* **vacs-client:** keep x11 key bindings working while another app grabs the keyboard ([#1486](https://github.com/vacs-project/vacs/issues/1486)) ([4daed2d](https://github.com/vacs-project/vacs/commit/4daed2df9a0544b9cd013b89262e2306f39c5f29))
+
 ## [3.1.0](https://github.com/vacs-project/vacs/compare/vacs-client-v3.0.1...vacs-client-v3.1.0) (2026-12-14)
 
 
