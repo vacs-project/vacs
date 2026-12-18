@@ -64,14 +64,18 @@
         "changelog": "CHANGELOG.md",
         "depends": [
           "libasound2",
-          "libpulse0",
-          "libopus0",
-          "libssl3",
+          "libpipewire-0.3-0t64 | libpipewire-0.3-0",
+          "ca-certificates",
           "desktop-file-utils",
           "shared-mime-info",
           "xdg-utils"
         ],
-        "recommends": ["pipewire-pulse", "pipewire-alsa", "libasound2-plugins"],
+        "recommends": [
+          "pipewire-pulse",
+          "pipewire-alsa",
+          "libasound2-plugins",
+          "xdg-desktop-portal"
+        ],
         "files": {
           "/usr/bin/vacs-client": "bundle/linux/vacs-client"
         }
@@ -80,14 +84,18 @@
         "desktopTemplate": "bundle/linux/vacs.desktop",
         "depends": [
           "alsa-lib",
-          "pulseaudio-libs",
-          "opus",
-          "openssl-libs",
+          "libpipewire-0.3.so.0()(64bit)",
+          "ca-certificates",
           "desktop-file-utils",
           "shared-mime-info",
           "xdg-utils"
         ],
-        "recommends": ["pipewire-pulseaudio", "pipewire-alsa", "alsa-plugins-pulseaudio"],
+        "recommends": [
+          "pipewire-pulseaudio",
+          "pipewire-alsa",
+          "alsa-plugins-pulseaudio",
+          "xdg-desktop-portal"
+        ],
         "files": {
           "/usr/bin/vacs-client": "bundle/linux/vacs-client"
         }

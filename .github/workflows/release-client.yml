@@ -224,27 +224,6 @@ jobs:
         if: matrix.platform == 'ubuntu-24.04'
         run: python3 .github/scripts/appimage_tools.py fetch "$HOME/.cache/tauri"
 
-      - name: Install build dependencies (macOS, aarch64)
-        if: matrix.platform == 'macos-latest' && matrix.arch == 'aarch64'
-        run: |
-          brew update
-          brew install opus
-
-      # Intel Homebrew under Rosetta is the only way to get an x86_64 opus onto the
-      # arm64 runner; the SHA pin keeps this from executing a mutable ref.
-      - name: Install build dependencies (macOS, x86_64)
-        if: matrix.platform == 'macos-latest' && matrix.arch == 'x86_64'
-        run: |
-          if [ ! -f /usr/local/bin/brew ]; then
-            arch -x86_64 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/cced90146ea6d3057c03a636b668fef177415eb3/install.sh)"
-          fi
-
-          arch -x86_64 /usr/local/bin/brew update
-          arch -x86_64 /usr/local/bin/brew install opus
-
-          echo "PKG_CONFIG_PATH=/usr/local/opt/opus/lib/pkgconfig" >> $GITHUB_ENV
-          echo "PKG_CONFIG_ALLOW_CROSS=1" >> $GITHUB_ENV
-
       - name: Install build dependencies (Windows)
         if: matrix.platform == 'windows-latest'
         uses: $/.github/actions/install-windows-deps
