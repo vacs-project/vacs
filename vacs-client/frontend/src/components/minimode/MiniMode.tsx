@@ -25,11 +25,10 @@ function MiniMode() {
     return (
         <div
             className={clsx(
-                "w-full h-full bg-[#B5BBC6] flex items-center",
+                "w-full h-full bg-[#B5BBC6] flex items-center rounded-[inherit]",
                 layout === "IndicatorOnly" ? "justify-center" : "px-4.5 justify-between gap-4",
                 layout === "IndicatorRight" && "flex-row-reverse",
             )}
-            style={{borderRadius: "inherit"}}
             {...dragHandlers}
         >
             <ConnectionStatusIndicator

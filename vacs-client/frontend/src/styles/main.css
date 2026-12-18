@@ -20,6 +20,18 @@ body {
     font-synthesis: none;
 }
 
+body[data-mini-mode] {
+    background-color: transparent;
+
+    > #root {
+        border-radius: 0.5rem;
+    }
+
+    .linux > #root {
+        border-radius: 0 !important;
+    }
+}
+
 @supports (font: -apple-system-body) {
     select {
         @apply h-8;

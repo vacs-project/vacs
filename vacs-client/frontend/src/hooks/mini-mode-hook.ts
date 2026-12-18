@@ -6,6 +6,8 @@ import {useErrorOverlayStore} from "../stores/error-overlay-store.ts";
 import {useConnectionStore} from "../stores/connection-store.ts";
 import {useUpdateStore} from "../stores/update-store.ts";
 
+const MINI_MODE_ATTRIBUTE = "data-mini-mode";
+
 type ConnectionState = ReturnType<typeof useConnectionStore.getState>;
 
 const selectPositionSelectVisible = (state: ConnectionState) =>
@@ -26,6 +28,7 @@ export async function leaveMiniMode() {
 
     await invokeSafe("app_set_mini_mode_enabled", {enabled: false});
     useMiniModeStore.getState().setEnabled(false);
+    document.body.removeAttribute(MINI_MODE_ATTRIBUTE);
 }
 
 /**
@@ -38,6 +41,7 @@ export function enterMiniMode() {
 
     // The mini layout must render before the window shrinks, or the main layout flashes in it.
     useMiniModeStore.getState().setEnabled(true);
+    document.body.setAttribute(MINI_MODE_ATTRIBUTE, "true");
     void invokeSafe("app_set_mini_mode_enabled", {enabled: true});
 }
 
