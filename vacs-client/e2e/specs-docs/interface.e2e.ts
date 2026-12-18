@@ -602,9 +602,13 @@ describe("Documentation screenshots: interface", function () {
             await enterMiniMode("IndicatorLeft");
             await waitForMiniModeSlot(clientA, 1, "ACC N1 EC");
 
+            const png = await capturePhase(clientA, miniModeSlotLit(clientA, 1), true);
+            // What's New shows the window without callouts, since it does not explain them.
+            writeImage(png, "interface/mini_mode_plain.png");
+
             // Numbered as in the overview page's list of the mini window's parts.
             await writeAnnotatedMiniWindow(
-                await capturePhase(clientA, miniModeSlotLit(clientA, 1), true),
+                png,
                 [
                     {element: miniModeIndicator(clientA), badge: 1},
                     {element: miniModeSlot(clientA, 0), badge: 2},
