@@ -1,5 +1,12 @@
 # Changelog 
 
+## [3.2.0](https://github.com/vacs-project/vacs/compare/vacs-server-v3.1.0...vacs-server-v3.2.0) (2026-12-18)
+
+
+### Features
+
+* **vacs-server:** serve the latest stable release for the landing page ([#1492](https://github.com/vacs-project/vacs/issues/1492)) ([f312efc](https://github.com/vacs-project/vacs/commit/f312efc63c9fa6272394a85a4676fb688840e511))
+
 ## [3.1.0](https://github.com/vacs-project/vacs/compare/vacs-server-v3.0.0...vacs-server-v3.1.0) (2026-12-14)
 
 
