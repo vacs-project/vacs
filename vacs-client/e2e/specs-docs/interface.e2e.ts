@@ -183,7 +183,10 @@ async function enterMiniMode(layout: MiniModeLayout): Promise<void> {
     );
     await clientA.waitUntil(
         async () =>
-            clientA.execute(() => document.getElementById("root")?.style.borderRadius !== ""),
+            clientA.execute(() => {
+                const root = document.getElementById("root");
+                return !!root && getComputedStyle(root).borderTopLeftRadius !== "0px";
+            }),
         {timeoutMsg: "The mini window did not round its corners"},
     );
 }
