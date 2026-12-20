@@ -343,6 +343,16 @@ impl Radio for TrackAudioRadio {
 
                 Ok(())
             }
+            Err(TrackAudioError::Timeout) if self.state.settle_unacknowledged(active) => {
+                if active {
+                    log::warn!(
+                        "TrackAudio was already transmitting when PTT was pressed. The radio PTT key might also be bound in TrackAudio"
+                    );
+                }
+                self.state.emit(&self.app);
+
+                Ok(())
+            }
             Err(err) => {
                 // Only a send-side failure proves the command never reached the client task. On a
                 // timed out ack the command *was* enqueued, so the latch still reflects what
@@ -584,6 +594,23 @@ impl TrackAudioState {
         self.stations.write().clear();
     }
 
+    /// Returns whether TrackAudio is already in the requested PTT state despite a missing ack.
+    ///
+    /// TrackAudio only reports PTT changes, so a command that changes nothing is never acked, e.g.
+    /// when its own PTT is bound to the same key. Only a press proves that PTT works: after a press
+    /// that did nothing, the release matches as well and must not reset the failure streak.
+    fn settle_unacknowledged(&self, active: bool) -> bool {
+        if self.transmitting.load(Ordering::Relaxed) != active {
+            return false;
+        }
+
+        if active {
+            self.transmit_failures.store(0, Ordering::Relaxed);
+        }
+
+        true
+    }
+
     /// Returns the cached `headset` flag for `frequency`, or `None` if the station is unknown.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub(crate) fn headset_for_frequency(&self, frequency: Frequency) -> Option<bool> {
@@ -754,6 +781,45 @@ mod tests {
         // A latch stuck at `true` makes every later press a silent no-op, so a disconnect (which
         // resets TrackAudio's own PTT state) has to drop it.
         assert!(!state.ptt_active.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn unacknowledged_press_is_settled_when_already_transmitting() {
+        let state = voice_connected_state();
+        state.transmitting.store(true, Ordering::Relaxed);
+        state
+            .transmit_failures
+            .store(TRANSMIT_FAILURE_THRESHOLD, Ordering::Relaxed);
+
+        assert!(state.settle_unacknowledged(true));
+        assert_eq!(RadioState::from(&state), RadioState::TxActive);
+    }
+
+    #[test]
+    fn dead_press_keeps_the_failure_streak() {
+        let state = voice_connected_state();
+        state.transmit_failures.store(2, Ordering::Relaxed);
+
+        assert!(!state.settle_unacknowledged(true));
+        assert_eq!(state.transmit_failures.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn unacknowledged_release_is_not_settled_while_transmitting() {
+        let state = voice_connected_state();
+        state.transmitting.store(true, Ordering::Relaxed);
+
+        assert!(!state.settle_unacknowledged(false));
+    }
+
+    #[test]
+    fn release_after_a_dead_press_keeps_the_failure_streak() {
+        let state = voice_connected_state();
+        assert!(!state.settle_unacknowledged(true));
+        state.transmit_failures.store(1, Ordering::Relaxed);
+
+        assert!(state.settle_unacknowledged(false));
+        assert_eq!(state.transmit_failures.load(Ordering::Relaxed), 1);
     }
 
     #[test]
