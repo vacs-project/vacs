@@ -1,5 +1,32 @@
 # Changelog 
 
+## [4.0.0](https://github.com/vacs-project/vacs/compare/vacs-server-v3.2.0...vacs-server-v4.0.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* add ad-hoc conference calls with up to eight participants ([#1135](https://github.com/vacs-project/vacs/issues/1135))
+
+### Features
+
+* add ad-hoc conference calls with up to eight participants ([#1135](https://github.com/vacs-project/vacs/issues/1135)) ([d6c582c](https://github.com/vacs-project/vacs/commit/d6c582ccb34d36041a7584acd946e76b2e91382e))
+* add predefined conference keys ([#1383](https://github.com/vacs-project/vacs/issues/1383)) ([6d72535](https://github.com/vacs-project/vacs/commit/6d72535e77172357f42cfdcc3f2ce5ca8d4869ca))
+* **vacs-client:** end active call when accepting an incoming one ([#1301](https://github.com/vacs-project/vacs/issues/1301)) ([9a9e622](https://github.com/vacs-project/vacs/commit/9a9e622eab84b33429faf4df64ba508b4a225f1f))
+* **vacs-server:** add a healthcheck subcommand for the container image ([1b61a32](https://github.com/vacs-project/vacs/commit/1b61a32a43730138a00cfb400d30548063ab9536))
+* **vacs-server:** add release catalog reload endpoint ([1b61a32](https://github.com/vacs-project/vacs/commit/1b61a32a43730138a00cfb400d30548063ab9536))
+* **vacs-server:** log flat json events per the logging policy ([#1282](https://github.com/vacs-project/vacs/issues/1282)) ([7ea9780](https://github.com/vacs-project/vacs/commit/7ea97809eda1f9d487e85e84b43ce59dfe8ee80d))
+* **vacs-server:** serve the latest stable release for the landing page ([#1492](https://github.com/vacs-project/vacs/issues/1492)) ([f312efc](https://github.com/vacs-project/vacs/commit/f312efc63c9fa6272394a85a4676fb688840e511))
+* **vacs-server:** serve the profile view field to clients ([#1180](https://github.com/vacs-project/vacs/issues/1180)) ([8078a89](https://github.com/vacs-project/vacs/commit/8078a89087327b775944e810ec27a063109644ef))
+
+
+### Bug Fixes
+
+* **vacs-server:** apply datafeed grace period to absent clients ([ac43c5f](https://github.com/vacs-project/vacs/commit/ac43c5ffd1be208b1cfea5c3ae2faa5aaeb3b73b))
+* **vacs-server:** bound the version check target and arch metric labels ([#1347](https://github.com/vacs-project/vacs/issues/1347)) ([832c208](https://github.com/vacs-project/vacs/commit/832c2089222d7c460d44414eabb8876c08b884d3))
+* **vacs-server:** register metric descriptions after the recorder and zero rare call counters ([#1338](https://github.com/vacs-project/vacs/issues/1338)) ([9b3a12b](https://github.com/vacs-project/vacs/commit/9b3a12b89d4831d618dd5304a4a6f1b69320f115))
+* **vacs-vatsim:** prefer the worked position over an observer connection ([#1112](https://github.com/vacs-project/vacs/issues/1112)) ([ac43c5f](https://github.com/vacs-project/vacs/commit/ac43c5ffd1be208b1cfea5c3ae2faa5aaeb3b73b))
+* **vacs-vatsim:** support decimal values in GEO_PAGE_CONTAINER_SIZE ([#927](https://github.com/vacs-project/vacs/issues/927)) ([8bea773](https://github.com/vacs-project/vacs/commit/8bea773d86ee8782254f9e5351085f1e8794d5a7))
+
 ## [3.2.0](https://github.com/vacs-project/vacs/compare/vacs-server-v3.1.0...vacs-server-v3.2.0) (2026-12-21)
 
 
