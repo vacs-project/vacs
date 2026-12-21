@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 use trackaudio::messages::commands::SetStationState;
 use trackaudio::messages::events::StationState;
 use trackaudio::{
-    ClientEvent, ConnectionState, TrackAudioClient, TrackAudioConfig, TrackAudioError,
+    ClientEvent, Command, ConnectionState, TrackAudioClient, TrackAudioConfig, TrackAudioError,
 };
 
 /// Capacity of the [`TrackAudioRadio`] event fan-out broadcast channel.
@@ -207,6 +207,10 @@ impl TrackAudioRadio {
             Event::Client(ClientEvent::ConnectionStateChanged(connection_state)) => {
                 match connection_state {
                     ConnectionState::Connected => {
+                        // Must come first: TrackAudio keeps transmitting until this arrives, and
+                        // everything below can block.
+                        Self::send_owed_release(state, client).await;
+
                         let state = app.state::<AppState>();
                         let state = state.lock().await;
 
@@ -235,6 +239,7 @@ impl TrackAudioRadio {
                 log::warn!(
                     "TrackAudio client command send failed. Command: {command:?}. Err: {error}"
                 );
+                state.command_send_failed(&command);
                 app.emit("radio:state", RadioState::Error).ok();
             }
             Event::Client(ClientEvent::EventDeserializationFailed { error, raw }) => {
@@ -265,6 +270,28 @@ impl TrackAudioRadio {
                 log::trace!("Received TrackAudio event: {event:?}");
             }
         }
+    }
+
+    /// Sends the PTT release TrackAudio missed if the connection dropped mid-transmission.
+    async fn send_owed_release(state: &TrackAudioState, client: &TrackAudioClient) {
+        if !state.release_owed.swap(false, Ordering::Relaxed) {
+            return;
+        }
+
+        log::warn!("Connection to TrackAudio was lost while transmitting, releasing PTT");
+        if let Err(err) = client.send(Command::PttReleased).await {
+            log::error!("Failed to release PTT after reconnecting to TrackAudio: {err}");
+            state.release_owed.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether commands reach TrackAudio right now.
+    ///
+    /// The client notices a drop before the events task does, while the events task marks the radio
+    /// connected only after [`Self::send_owed_release`], so a new press cannot be cut off by it.
+    fn is_connected(&self) -> bool {
+        self.state.connected.load(Ordering::Relaxed)
+            && self.client.connection_state() == ConnectionState::Connected
     }
 
     async fn handle_connection_state(
@@ -312,17 +339,23 @@ impl TrackAudioRadio {
 #[async_trait::async_trait]
 impl Radio for TrackAudioRadio {
     async fn transmit(&self, state: TransmissionState) -> Result<(), RadioError> {
-        let active = match state {
-            TransmissionState::Active if !self.state.ptt_active.swap(true, Ordering::Relaxed) => {
-                true
+        // The client queues commands while disconnected and delivers them on reconnect, which would
+        // key the radio long after the user pressed PTT.
+        let active = match self.state.latch_ptt(state, self.is_connected()) {
+            PttLatch::Rejected => {
+                return Err(RadioError::Transmit(
+                    "Not connected to TrackAudio".to_string(),
+                ));
             }
-            TransmissionState::Inactive if self.state.ptt_active.swap(false, Ordering::Relaxed) => {
-                false
-            }
-            _ => {
+            PttLatch::Redundant => {
                 log::trace!("Ignoring redundant transmission request {state:?}");
                 return Ok(());
             }
+            PttLatch::ReleaseOwed => {
+                log::debug!("Not connected to TrackAudio, releasing PTT after reconnecting");
+                return Ok(());
+            }
+            PttLatch::Send(active) => active,
         };
 
         log::trace!("Setting transmission {state:?}, sending active {active}");
@@ -340,6 +373,16 @@ impl Radio for TrackAudioRadio {
                 {
                     self.state.emit(&self.app);
                 }
+
+                Ok(())
+            }
+            Err(TrackAudioError::Timeout) if self.state.settle_unacknowledged(active) => {
+                if active {
+                    log::warn!(
+                        "TrackAudio was already transmitting when PTT was pressed. The radio PTT key might also be bound in TrackAudio"
+                    );
+                }
+                self.state.emit(&self.app);
 
                 Ok(())
             }
@@ -476,6 +519,17 @@ impl Drop for TrackAudioRadio {
     }
 }
 
+/// What [`TrackAudioRadio::transmit`] does with a PTT change, see [`TrackAudioState::latch_ptt`].
+#[derive(Debug, PartialEq, Eq)]
+enum PttLatch {
+    /// A press while disconnected, which the client would queue and deliver on reconnect.
+    Rejected,
+    Redundant,
+    /// A release while disconnected, sent once TrackAudio is reachable again.
+    ReleaseOwed,
+    Send(bool),
+}
+
 #[derive(Default)]
 pub(crate) struct TrackAudioState {
     connected: AtomicBool,
@@ -490,6 +544,12 @@ pub(crate) struct TrackAudioState {
     /// on every disconnect. A latch stuck at `true` while TrackAudio is not transmitting makes
     /// every later press a silent no-op, and a fresh socket means TrackAudio's PTT state is fresh.
     ptt_active: AtomicBool,
+
+    /// Set when the connection dropped while PTT was pressed.
+    ///
+    /// TrackAudio keeps transmitting when the client that pressed PTT disconnects, so the release
+    /// has to be sent once it is reachable again.
+    release_owed: AtomicBool,
 
     /// Consecutive failed transmit attempts, see [`TRANSMIT_FAILURE_THRESHOLD`].
     transmit_failures: AtomicUsize,
@@ -562,6 +622,7 @@ impl Debug for TrackAudioState {
             .field("voice_connected", &self.voice_connected)
             .field("transmitting", &self.transmitting)
             .field("ptt_active", &self.ptt_active)
+            .field("release_owed", &self.release_owed)
             .field("transmit_failures", &self.transmit_failures)
             .field("receiving", &self.receiving)
             .field("stations", &self.stations.read().len())
@@ -578,10 +639,54 @@ impl TrackAudioState {
         self.connected.store(false, Ordering::Relaxed);
         self.voice_connected.store(false, Ordering::Relaxed);
         self.transmitting.store(false, Ordering::Relaxed);
-        self.ptt_active.store(false, Ordering::Relaxed);
+        if self.ptt_active.swap(false, Ordering::Relaxed) {
+            self.release_owed.store(true, Ordering::Relaxed);
+        }
         self.transmit_failures.store(0, Ordering::Relaxed);
         self.receiving.write().clear();
         self.stations.write().clear();
+    }
+
+    fn latch_ptt(&self, state: TransmissionState, connected: bool) -> PttLatch {
+        let active = state == TransmissionState::Active;
+        if active && !connected {
+            return PttLatch::Rejected;
+        }
+
+        if self.ptt_active.swap(active, Ordering::Relaxed) == active {
+            return PttLatch::Redundant;
+        }
+
+        if !connected {
+            self.release_owed.store(true, Ordering::Relaxed);
+            return PttLatch::ReleaseOwed;
+        }
+
+        PttLatch::Send(active)
+    }
+
+    /// A failed release, including an owed one, may have never reached TrackAudio.
+    fn command_send_failed(&self, command: &Command) {
+        if *command == Command::PttReleased {
+            self.release_owed.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Returns whether TrackAudio is already in the requested PTT state despite a missing ack.
+    ///
+    /// TrackAudio only reports PTT changes, so a command that changes nothing is never acked, e.g.
+    /// when its own PTT is bound to the same key. Only a press proves that PTT works: after a press
+    /// that did nothing, the release matches as well and must not reset the failure streak.
+    fn settle_unacknowledged(&self, active: bool) -> bool {
+        if self.transmitting.load(Ordering::Relaxed) != active {
+            return false;
+        }
+
+        if active {
+            self.transmit_failures.store(0, Ordering::Relaxed);
+        }
+
+        true
     }
 
     /// Returns the cached `headset` flag for `frequency`, or `None` if the station is unknown.
@@ -754,6 +859,163 @@ mod tests {
         // A latch stuck at `true` makes every later press a silent no-op, so a disconnect (which
         // resets TrackAudio's own PTT state) has to drop it.
         assert!(!state.ptt_active.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn clear_owes_a_release_only_while_ptt_is_pressed() {
+        let state = TrackAudioState::default();
+        state.clear();
+        assert!(!state.release_owed.load(Ordering::Relaxed));
+
+        state.ptt_active.store(true, Ordering::Relaxed);
+        state.clear();
+        assert!(state.release_owed.load(Ordering::Relaxed));
+
+        // Every reconnect attempt clears again and must not lose the owed release.
+        state.clear();
+        assert!(state.release_owed.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn unacknowledged_press_is_settled_when_already_transmitting() {
+        let state = voice_connected_state();
+        state.transmitting.store(true, Ordering::Relaxed);
+        state
+            .transmit_failures
+            .store(TRANSMIT_FAILURE_THRESHOLD, Ordering::Relaxed);
+
+        assert!(state.settle_unacknowledged(true));
+        assert_eq!(RadioState::from(&state), RadioState::TxActive);
+    }
+
+    #[test]
+    fn dead_press_keeps_the_failure_streak() {
+        let state = voice_connected_state();
+        state.transmit_failures.store(2, Ordering::Relaxed);
+
+        assert!(!state.settle_unacknowledged(true));
+        assert_eq!(state.transmit_failures.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn unacknowledged_release_is_not_settled_while_transmitting() {
+        let state = voice_connected_state();
+        state.transmitting.store(true, Ordering::Relaxed);
+
+        assert!(!state.settle_unacknowledged(false));
+    }
+
+    #[test]
+    fn release_after_a_dead_press_keeps_the_failure_streak() {
+        let state = voice_connected_state();
+        assert!(!state.settle_unacknowledged(true));
+        state.transmit_failures.store(1, Ordering::Relaxed);
+
+        assert!(state.settle_unacknowledged(false));
+        assert_eq!(state.transmit_failures.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn press_while_disconnected_is_rejected_without_latching() {
+        let state = TrackAudioState::default();
+
+        assert_eq!(
+            state.latch_ptt(TransmissionState::Active, false),
+            PttLatch::Rejected
+        );
+        assert!(!state.ptt_active.load(Ordering::Relaxed));
+        assert!(!state.release_owed.load(Ordering::Relaxed));
+
+        // A press latched while disconnected would make the first press after reconnecting a
+        // silent no-op.
+        assert_eq!(
+            state.latch_ptt(TransmissionState::Active, true),
+            PttLatch::Send(true)
+        );
+    }
+
+    #[test]
+    fn release_while_disconnected_is_owed() {
+        let state = TrackAudioState::default();
+        assert_eq!(
+            state.latch_ptt(TransmissionState::Active, true),
+            PttLatch::Send(true)
+        );
+
+        assert_eq!(
+            state.latch_ptt(TransmissionState::Inactive, false),
+            PttLatch::ReleaseOwed
+        );
+        assert!(!state.ptt_active.load(Ordering::Relaxed));
+        assert!(state.release_owed.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn redundant_ptt_changes_are_ignored() {
+        let state = TrackAudioState::default();
+
+        assert_eq!(
+            state.latch_ptt(TransmissionState::Inactive, true),
+            PttLatch::Redundant
+        );
+        assert_eq!(
+            state.latch_ptt(TransmissionState::Inactive, false),
+            PttLatch::Redundant
+        );
+        assert!(!state.release_owed.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn failed_release_is_owed() {
+        let state = TrackAudioState::default();
+
+        state.command_send_failed(&Command::PttPressed);
+        assert!(!state.release_owed.load(Ordering::Relaxed));
+
+        state.command_send_failed(&Command::PttReleased);
+        assert!(state.release_owed.load(Ordering::Relaxed));
+    }
+
+    #[tokio::test]
+    async fn owed_release_is_sent_once_after_reconnecting() {
+        use futures_util::StreamExt;
+        use tokio_tungstenite::tungstenite::Message;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let mut received = Vec::new();
+            while let Ok(Some(Ok(message))) =
+                tokio::time::timeout(Duration::from_millis(500), ws.next()).await
+            {
+                if let Message::Text(text) = message {
+                    received.push(text.to_string());
+                }
+            }
+            received
+        });
+
+        let client = TrackAudioClient::connect_url(format!("ws://127.0.0.1:{port}/ws"))
+            .await
+            .unwrap();
+        client
+            .wait_connected(Some(Duration::from_secs(5)))
+            .await
+            .unwrap();
+
+        let state = TrackAudioState::default();
+        state.ptt_active.store(true, Ordering::Relaxed);
+        state.clear();
+
+        TrackAudioRadio::send_owed_release(&state, &client).await;
+        TrackAudioRadio::send_owed_release(&state, &client).await;
+
+        let received = server.await.unwrap();
+        assert_eq!(received.len(), 1, "{received:?}");
+        assert!(received[0].contains("kPttReleased"), "{received:?}");
+        assert!(!state.release_owed.load(Ordering::Relaxed));
     }
 
     #[test]

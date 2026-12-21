@@ -106,6 +106,7 @@ x11rb = { workspace = true }
 [dev-dependencies]
 schemars = { workspace = true }
 tempfile = { workspace = true }
+tokio-tungstenite = { workspace = true }
 vacs-protocol = { workspace = true, features = ["schema"] }
 
 [lints]
