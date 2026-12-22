@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.1](https://github.com/vacs-project/vacs/compare/vacs-client-v3.2.0...vacs-client-v3.2.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **vacs-client:** keep the mini mode corners transparent on Windows ([#1553](https://github.com/vacs-project/vacs/issues/1553)) ([911bde4](https://github.com/vacs-project/vacs/commit/911bde4beb64e3f258bea057a2e1e6ca8a7f87f0))
+
 ## [3.2.0](https://github.com/vacs-project/vacs/compare/vacs-client-v3.1.0...vacs-client-v3.2.0) (2026-12-22)
 
 
