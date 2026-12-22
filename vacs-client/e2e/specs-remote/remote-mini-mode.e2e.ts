@@ -89,8 +89,18 @@ describe("Remote mini mode", function () {
             timeoutMsg: "The desktop mini mode still shows call queue slots for IndicatorOnly",
         });
 
-        await selectOption(remoteBrowser, LAYOUT_SELECT, "IndicatorLeft");
+        // The remote page drops a change made while its previous save is still in flight.
+        await remoteBrowser.waitUntil(
+            async () => {
+                await selectOption(remoteBrowser, LAYOUT_SELECT, "IndicatorLeft");
+                const config = await invokeCommand<{layout: string}>(
+                    clientA,
+                    "app_get_mini_mode_config",
+                );
+                return config.layout === "IndicatorLeft";
+            },
+            {timeoutMsg: "The desktop did not store the IndicatorLeft layout picked remotely"},
+        );
         await waitForWindowSize(clientA, 328, 48, "after the remote picked IndicatorLeft");
-        await waitForBackendLayout(clientA, "IndicatorLeft");
     });
 });
