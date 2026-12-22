@@ -85,11 +85,11 @@ jobs:
       - name: Update cargo workspace lockfile
         run: cargo update -w
 
-      - name: Setup Node (LTS)
+      - name: Setup Node
         if: contains(matrix.pr.headBranchName, 'vacs-client')
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "lts/*"
+          node-version-file: vacs-client/.nvmrc
           cache: "npm"
           cache-dependency-path: vacs-client/package-lock.json
 

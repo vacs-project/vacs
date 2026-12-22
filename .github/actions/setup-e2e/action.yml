@@ -107,10 +107,10 @@ runs:
       shell: bash
       run: sudo apt-get install -y --no-install-recommends xvfb
 
-    - name: Setup Node (LTS)
+    - name: Setup Node
       uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
       with:
-        node-version: "lts/*"
+        node-version-file: vacs-client/.nvmrc
         cache: "npm"
         cache-dependency-path: vacs-client/package-lock.json
 
