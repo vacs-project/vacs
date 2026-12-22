@@ -2,17 +2,8 @@
 
 version: 2
 
-# `tauri build` refuses an npm package and its crate on different minor releases, so the two
-# ecosystems must move together.
-multi-ecosystem-groups:
-  tauri:
-    schedule:
-      interval: weekly
-      day: monday
-      time: "06:00" # UTC
-    open-pull-requests-limit: 20
-    labels: ["dependencies"]
-
+# `tauri build` refuses mismatched npm and crate minors, so merge both tauri PRs together.
+# A multi-ecosystem group would do that, but the other per-entry groups stopped applying with it.
 updates:
   - package-ecosystem: "cargo"
     directory: "/"
@@ -21,17 +12,10 @@ updates:
       time: "06:00" # UTC
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 20
     rebase-strategy: auto
     versioning-strategy: auto
     labels: ["dependencies", "rust"]
-    multi-ecosystem-group: "tauri"
-    patterns:
-      - "tauri"
-      - "tauri-build"
-      - "tauri-plugin-deep-link"
-      - "tauri-plugin-log"
-      - "tauri-plugin-single-instance"
-      - "tauri-plugin-updater"
     allow:
       - dependency-type: "direct"
       - dependency-name: "libspa*"
@@ -49,6 +33,13 @@ updates:
           - "sdl3-sys"
       tauri-wdio:
         patterns:
+          - "tauri-plugin-wdio*"
+      tauri:
+        patterns:
+          - "tauri"
+          - "tauri-build"
+          - "tauri-plugin-*"
+        exclude-patterns:
           - "tauri-plugin-wdio*"
 
   # Standalone lockfile outside the workspace; keeps serde, serde_json and uuid in step with the
@@ -81,12 +72,10 @@ updates:
       time: "06:00" # UTC
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 20
     rebase-strategy: auto
     versioning-strategy: increase
     labels: ["dependencies", "node"]
-    multi-ecosystem-group: "tauri"
-    patterns:
-      - "@tauri-apps/*"
     groups:
       vitest:
         patterns:
@@ -107,6 +96,9 @@ updates:
         patterns:
           - "@wdio/*"
           - "webdriverio"
+      tauri:
+        patterns:
+          - "@tauri-apps/*"
 
   - package-ecosystem: "github-actions"
     directory: "/"
