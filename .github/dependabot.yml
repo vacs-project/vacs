@@ -23,6 +23,10 @@ updates:
       - dependency-name: "pipewire-sys"
         dependency-type: "all"
     groups:
+      metrics:
+        patterns:
+          - "metrics"
+          - "axum-prometheus"
       pipewire:
         patterns:
           - "pipewire*"
