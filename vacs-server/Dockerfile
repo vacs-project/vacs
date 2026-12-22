@@ -10,8 +10,8 @@ RUN cargo chef prepare --bin vacs-server --recipe-path recipe.json
 
 FROM chef AS builder
 
-COPY --from=planner /usr/src/vacs/recipe.json recipe.json
-RUN cargo chef cook --release --bin vacs-server --recipe-path recipe.json
+COPY --from=planner /usr/src/vacs/recipe.json /tmp/recipe.json
+RUN cargo chef cook --release --bin vacs-server --recipe-path /tmp/recipe.json
 
 COPY . .
 
