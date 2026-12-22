@@ -470,6 +470,20 @@ export async function showClientKey(
 }
 
 /**
+ * Waits until the client key for the given display name is gone. The page reuses the button of a
+ * removed client for the next one in the list, so waitForDisplayed({reverse: true}) can keep
+ * watching a button that now belongs to another client.
+ */
+export async function waitForClientKeyGone(
+    browser: WebdriverIO.Browser,
+    displayName: string,
+): Promise<void> {
+    await browser.waitUntil(async () => !(await clientKey(browser, displayName).isExisting()), {
+        timeoutMsg: `The client key for ${displayName} did not go away`,
+    });
+}
+
+/**
  * Starts a call to the client with the given display name by clicking its
  * client key. Only valid while the client is idle: on a client that already
  * has a call display the same click accepts, drops or ends instead.

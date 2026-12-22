@@ -12,6 +12,7 @@ import {
     NO_INBOUND_MEDIA_LOG,
     showClientKey,
     waitForCallColor,
+    waitForClientKeyGone,
     waitForConnectedCall,
     waitForErroredKey,
 } from "../helpers/browser.ts";
@@ -296,8 +297,8 @@ describe("Conference Calls", () => {
         await waitForCallColor(clientB, clientKey(clientB, CID_C), {active: false});
         await waitForCallColor(clientC, clientKey(clientC, CID_B), {active: false});
         // The leader also left the client list, so its key is gone entirely.
-        await clientKey(clientB, CID_A).waitForDisplayed({reverse: true});
-        await clientKey(clientC, CID_A).waitForDisplayed({reverse: true});
+        await waitForClientKeyGone(clientB, CID_A);
+        await waitForClientKeyGone(clientC, CID_A);
     });
 
     it("should refuse an invite beyond the max conference size", async () => {
