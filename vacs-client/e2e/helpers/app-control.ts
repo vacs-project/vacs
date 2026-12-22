@@ -25,8 +25,10 @@ import {fileURLToPath} from "url";
  * running so the next worker's session creation finds a live server;
  * stragglers are reaped from the ledger by onPrepare/onComplete in the
  * launcher. That handover is best-effort: on Windows a worker's exit takes
- * its child processes with it, so beforeSession runs ensureApps() to respawn
- * whatever is missing.
+ * its child processes with it, so the service respawns them before the next
+ * worker starts, and beforeSession runs ensureApps() for whatever is still
+ * missing. Windows therefore finds handed-over instances by their port, not
+ * by the ledger.
  */
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
@@ -297,10 +299,17 @@ export function appLogLinesSince(since: Date, needle: string): string[] {
 /** Kills every pid recorded in the pid file. Launcher-side (onPrepare/onComplete). */
 export function reapRecordedApps(): void {
     if (existsSync(PID_FILE)) {
-        for (const pid of recordedPids()) {
-            killTree(pid);
+        if (process.platform !== "win32") {
+            for (const pid of recordedPids()) {
+                killTree(pid);
+            }
         }
         rmSync(PID_FILE, {force: true});
+    }
+    if (process.platform === "win32") {
+        for (const instance of instances) {
+            killPortOwner(instance.port);
+        }
     }
     killLingeringWebviews();
 }
@@ -311,9 +320,7 @@ async function retireInstance(instance: AppInstance): Promise<void> {
     // event has already fired and would never resolve the wait below.
     if (proc !== undefined && (proc.exitCode !== null || proc.signalCode !== null)) {
         owned.delete(instance.name);
-        return;
-    }
-    if (proc !== undefined) {
+    } else if (proc !== undefined) {
         const exited = new Promise<void>(resolve => proc.once("exit", () => resolve()));
         if (proc.pid !== undefined) {
             killTree(proc.pid);
@@ -322,8 +329,28 @@ async function retireInstance(instance: AppInstance): Promise<void> {
         }
         await exited;
         owned.delete(instance.name);
-    } else {
+    } else if (process.platform !== "win32") {
         await retireAdopted(instance);
+    }
+    if (process.platform === "win32") killPortOwner(instance.port);
+}
+
+// Windows reuses pids quickly, so a stale ledger entry can name the running
+// vacs-server or the worker itself. The port identifies the app reliably, also
+// when the service respawned it with a webview too broken to report its pid.
+function killPortOwner(port: number): void {
+    const result = spawnSync(
+        "powershell",
+        [
+            "-NoProfile",
+            "-Command",
+            `(Get-NetTCPConnection -LocalPort ${port} -State Listen ` +
+                `-ErrorAction SilentlyContinue).OwningProcess`,
+        ],
+        {encoding: "utf-8"},
+    );
+    for (const pid of result.stdout?.split(/\s+/).map(Number) ?? []) {
+        if (pid > 0) killTree(pid);
     }
 }
 
