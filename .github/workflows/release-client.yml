@@ -110,10 +110,10 @@ jobs:
 
       # No cargo/npm cache restore in release jobs: caches are writable by ordinary CI
       # runs, and a poisoned cache would end up inside signed, attested artifacts.
-      - name: Setup Node (LTS)
+      - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "lts/*"
+          node-version-file: vacs-client/.nvmrc
           package-manager-cache: false
 
       - name: Install npm dependencies
@@ -229,10 +229,10 @@ jobs:
         uses: $/.github/actions/install-windows-deps
 
       # No cargo/npm cache restore here either - see the licenses job.
-      - name: Setup Node (LTS)
+      - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "lts/*"
+          node-version-file: vacs-client/.nvmrc
           package-manager-cache: false
 
       - name: Rust toolchain

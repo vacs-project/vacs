@@ -5,7 +5,7 @@ Thanks for your interest in contributing to vacs! This guide will help you get a
 ## Prerequisites
 
 - **[Rust](https://rustup.rs/)** - edition 2024, MSRV **1.91.1**.
-- **[Node.js](https://nodejs.org/)** - LTS (v24+), required for the Tauri frontend. We recommend [nvm](https://github.com/nvm-sh/nvm) for managing Node versions - an `.nvmrc` is provided in `vacs-client/`.
+- **[Node.js](https://nodejs.org/)** - v26, required for the Tauri frontend. We recommend [fnm](https://github.com/Schniz/fnm) for managing Node versions - an `.nvmrc` is provided in `vacs-client/`.
 
 ### Platform-specific dependencies
 
