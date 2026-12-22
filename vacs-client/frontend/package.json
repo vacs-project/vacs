@@ -20,7 +20,7 @@
     "build:e2e": "tsc && vite build --mode e2e"
   },
   "dependencies": {
-    "@preact/signals": "^2.11.4",
+    "@preact/signals": "^2.12.0",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-log": "^2.10.2",
     "clsx": "^2.1.1",
