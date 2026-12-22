@@ -205,7 +205,7 @@ impl ClientSession {
     ) -> SessionEnd {
         let (pong_update_tx, pong_update_rx) = watch::channel(Instant::now());
 
-        let (writer_handle, ws_outbound_tx) = ClientSession::spawn_writer(
+        let (mut writer_handle, ws_outbound_tx) = ClientSession::spawn_writer(
             websocket_tx,
             app_shutdown_rx.clone(),
             self.client_shutdown_tx.subscribe(),
@@ -337,7 +337,28 @@ impl ClientSession {
             }
         };
 
-        writer_handle.abort();
+        if matches!(end, SessionEnd::Disconnected(_)) {
+            // Without the disconnect reason, the client reconnects as after a connection loss.
+            // Waiting for it here would delay the caller's cleanup by client ID, which could then
+            // remove the session that replaced this one.
+            tokio::spawn(
+                async move {
+                    if tokio::time::timeout(
+                        config::CLIENT_WEBSOCKET_DISCONNECT_TIMEOUT,
+                        &mut writer_handle,
+                    )
+                    .await
+                    .is_err()
+                    {
+                        tracing::debug!("Disconnect reason not sent in time, aborting writer");
+                        writer_handle.abort();
+                    }
+                }
+                .instrument(tracing::Span::current()),
+            );
+        } else {
+            writer_handle.abort();
+        }
         reader_handle.abort();
         ping_handle.abort();
 
@@ -934,6 +955,119 @@ mod tests {
         );
 
         handle_task.await.unwrap();
+    }
+
+    #[test(tokio::test)]
+    async fn a_terminated_client_is_told_the_reason() {
+        let setup = TestSetup::new();
+        let (mut session, mut rx) = setup.register_client(create_client_info(1)).await;
+        let client_id = session.id().clone();
+        let app_state = setup.app_state.clone();
+        let (websocket_tx, mut websocket_rx) = mpsc::channel(100);
+        // A write that takes a moment, so the session ends while the reason is still being sent.
+        let slow_sink = Box::pin(futures_util::sink::unfold(
+            websocket_tx,
+            |tx: mpsc::Sender<ws::Message>, message| async move {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                tx.send(message).await.map_err(axum::Error::new)?;
+                Ok::<_, axum::Error>(tx)
+            },
+        ));
+
+        let (mut broadcast_rx, mut shutdown_rx) = app_state.get_client_receivers();
+        let interaction = tokio::spawn({
+            let app_state = app_state.clone();
+            async move {
+                session
+                    .handle_interaction(
+                        &app_state,
+                        futures_util::stream::pending(),
+                        slow_sink,
+                        &mut broadcast_rx,
+                        &mut rx,
+                        &mut shutdown_rx,
+                    )
+                    .await
+            }
+        });
+        for _ in 0..2 {
+            websocket_rx.recv().await.expect("initial messages");
+        }
+
+        app_state
+            .unregister_client(&client_id, Some(DisconnectReason::Terminated))
+            .await;
+
+        assert_eq!(
+            interaction.await.unwrap(),
+            SessionEnd::Disconnected("terminated")
+        );
+        let mut received = Vec::new();
+        while let Some(message) = websocket_rx.recv().await {
+            received.push(message);
+        }
+        assert!(
+            received.contains(&ws::Message::Text(Utf8Bytes::from_static(
+                r#"{"type":"disconnected","reason":"terminated"}"#
+            ))),
+            "the disconnect reason was not sent: {received:?}"
+        );
+        assert_eq!(received.last(), Some(&ws::Message::Close(None)));
+    }
+
+    #[test(tokio::test(start_paused = true))]
+    async fn a_terminated_client_that_stopped_reading_is_dropped() {
+        let setup = TestSetup::new();
+        let (mut session, mut rx) = setup.register_client(create_client_info(1)).await;
+        let client_id = session.id().clone();
+        let app_state = setup.app_state.clone();
+        let (websocket_tx, mut websocket_rx) = mpsc::channel::<ws::Message>(1);
+        let stuck_sink = Box::pin(futures_util::sink::unfold(
+            websocket_tx,
+            |tx: mpsc::Sender<ws::Message>, _: ws::Message| async move {
+                std::future::pending::<()>().await;
+                Ok::<_, axum::Error>(tx)
+            },
+        ));
+
+        let (mut broadcast_rx, mut shutdown_rx) = app_state.get_client_receivers();
+        let interaction = tokio::spawn({
+            let app_state = app_state.clone();
+            async move {
+                session
+                    .handle_interaction(
+                        &app_state,
+                        futures_util::stream::pending(),
+                        stuck_sink,
+                        &mut broadcast_rx,
+                        &mut rx,
+                        &mut shutdown_rx,
+                    )
+                    .await
+            }
+        });
+        tokio::time::sleep(Duration::from_millis(10)).await;
+
+        let terminated_at = tokio::time::Instant::now();
+        app_state
+            .unregister_client(&client_id, Some(DisconnectReason::Terminated))
+            .await;
+        assert_eq!(
+            interaction.await.unwrap(),
+            SessionEnd::Disconnected("terminated")
+        );
+        assert!(
+            terminated_at.elapsed() < config::CLIENT_WEBSOCKET_DISCONNECT_TIMEOUT,
+            "the session must end without waiting for the writer"
+        );
+
+        // The channel closes once the writer has dropped the sink.
+        let closed = tokio::time::timeout(
+            config::CLIENT_WEBSOCKET_DISCONNECT_TIMEOUT * 2,
+            websocket_rx.recv(),
+        )
+        .await;
+        assert_eq!(closed, Ok(None), "the stuck writer was not aborted");
     }
 
     #[test(tokio::test)]
