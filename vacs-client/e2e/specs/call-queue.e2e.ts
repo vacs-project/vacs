@@ -1,6 +1,6 @@
 import {restartApps} from "../helpers/app-control.ts";
 import {loginAndConnect, removeController, resetMockState} from "../helpers/auth.ts";
-import {callQueueSlot, click, getClient} from "../helpers/browser.ts";
+import {callDisplaySlot, callQueueSlot, click, getClient} from "../helpers/browser.ts";
 import {SignalingTestClient} from "../helpers/signaling-client.ts";
 
 const APP_CID = "10000004";
@@ -67,11 +67,13 @@ describe("Call Queue", () => {
                 msg.joinedParticipants?.[APP_CID] !== undefined,
         );
         await answerKey2().waitForDisplayed();
+        await callDisplaySlot(clientA).waitForDisplayed();
 
         // After ending the first call, the second can be accepted.
         const endButton = await clientA.$("button=END");
         await click(clientA, endButton);
         await caller1.waitForMessage(msg => msg.type === "callEnd" && msg.callId === callId1);
+        await callDisplaySlot(clientA).waitForDisplayed({reverse: true});
 
         await click(clientA, await answerKey2());
         await caller2.waitForMessage(
@@ -80,6 +82,7 @@ describe("Call Queue", () => {
                 msg.callId === callId2 &&
                 msg.joinedParticipants?.[APP_CID] !== undefined,
         );
+        await callDisplaySlot(clientA).waitForDisplayed();
         await click(clientA, endButton);
         await caller2.waitForMessage(msg => msg.type === "callEnd" && msg.callId === callId2);
     });
@@ -137,8 +140,7 @@ describe("Call Queue", () => {
         );
         await clientA.waitUntil(
             async () => {
-                const classes =
-                    (await callQueueSlot(clientA, caller.cid).getAttribute("class")) ?? "";
+                const classes = (await callDisplaySlot(clientA).getAttribute("class")) ?? "";
                 return classes.includes(PRIO_YELLOW);
             },
             {timeoutMsg: "Accepted priority call is not shown in yellow"},
