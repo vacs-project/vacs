@@ -1016,13 +1016,15 @@ async fn set_mini_mode_enabled(
         .set_resizable(!enabled)
         .context("Failed to set window resizable")?;
 
+    // Windows ignores the alpha when painting the window, and only black without alpha blends as
+    // fully transparent.
+    let background_color = if enabled {
+        tauri::window::Color(0, 0, 0, 0)
+    } else {
+        tauri::window::Color(181, 187, 198, 255)
+    };
     window
-        .set_background_color(Some(tauri::window::Color(
-            181,
-            187,
-            198,
-            if enabled { 0 } else { 255 },
-        )))
+        .set_background_color(Some(background_color))
         .context("Failed to set window background color")?;
 
     window
