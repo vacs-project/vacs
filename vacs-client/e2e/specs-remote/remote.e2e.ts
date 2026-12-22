@@ -1,6 +1,7 @@
 import {restartApps} from "../helpers/app-control.ts";
 import {loginAndConnect, resetMockState} from "../helpers/auth.ts";
 import {
+    callDisplaySlot,
     callQueueSlot,
     click,
     clickSvg,
@@ -92,10 +93,10 @@ describe("Remote Control", () => {
                 msg.callId === callId &&
                 msg.joinedParticipants?.[APP_CID] !== undefined,
         );
-        await waitForCallColor(clientA, callQueueSlot(clientA, CALLER_CID), {active: true});
-        await waitForCallColor(remoteBrowser, callQueueSlot(remoteBrowser, CALLER_CID), {
-            active: true,
-        });
+        // Not callQueueSlot: a ringing answer key blinks in the same green, and END does nothing
+        // until the accepted call has reached the page.
+        await waitForCallColor(clientA, callDisplaySlot(clientA), {active: true});
+        await waitForCallColor(remoteBrowser, callDisplaySlot(remoteBrowser), {active: true});
 
         // Ending from the remote browser clears the call everywhere.
         await click(remoteBrowser, endButton);

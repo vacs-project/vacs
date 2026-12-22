@@ -11,6 +11,7 @@ import {
     showClientKey,
     startCallTo,
     waitForCallColor,
+    waitForClientKeyGone,
     waitForConnectedCall,
 } from "../helpers/browser.ts";
 
@@ -230,6 +231,6 @@ describe("Call Flow", () => {
 
         // The caller's call ends and the callee disappears from the client list.
         await callQueueSlot(clientA, CID_B).waitForDisplayed({reverse: true});
-        await clientKey(clientA, CID_B).waitForDisplayed({reverse: true});
+        await waitForClientKeyGone(clientA, CID_B);
     });
 });

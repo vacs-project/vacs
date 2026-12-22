@@ -69,6 +69,7 @@ import {
     writeImage,
 } from "../helpers/screenshot.ts";
 import {invokeCommand, waitForWindowSize} from "../helpers/window.ts";
+import type {Target} from "../helpers/browser.ts";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
@@ -208,7 +209,7 @@ const MINI_MODE_CANVAS = "vacs-docs-mini-mode-canvas";
  */
 async function writeAnnotatedMiniWindow(
     png: PNG,
-    callouts: {element: ChainablePromiseElement; badge: number}[],
+    callouts: {element: Target; badge: number}[],
     name: string,
 ): Promise<void> {
     const clientA = getClient("clientA");

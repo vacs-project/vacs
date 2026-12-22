@@ -1,5 +1,7 @@
 import {instancePort} from "./app-control.ts";
 
+export type Target = ChainablePromiseElement | WebdriverIO.Element;
+
 /**
  * Returns a single browser instance from the multiremote session.
  * Defaults to "clientA", which is convenient for tests that only need one client.
@@ -92,10 +94,7 @@ export async function unmockCommand(instanceName: string, command: string): Prom
  * This is a workaround for WebKitWebDriver (Linux) not supporting native
  * WebDriver element clicks. Works consistently across all platforms.
  */
-export async function click(
-    browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
-): Promise<void> {
+export async function click(browser: WebdriverIO.Browser, element: Target): Promise<void> {
     // Resolve the chainable first: passing an unresolved chainable into
     // execute() serializes to something without a click method.
     const el = await element;
@@ -107,10 +106,7 @@ export async function click(
  * of the same render: what a fast double click does to a handler that is not
  * debounced, without depending on how quickly the page re-renders.
  */
-export async function clickTwice(
-    browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
-): Promise<void> {
+export async function clickTwice(browser: WebdriverIO.Browser, element: Target): Promise<void> {
     const el = await element;
     await browser.execute((e: HTMLElement) => {
         e.click();
@@ -344,13 +340,13 @@ export async function selectOption(
  */
 export async function waitForClass(
     browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
+    element: Target,
     cls: string,
     options: {present: boolean},
 ): Promise<void> {
     await browser.waitUntil(
         async () => {
-            const classes = (await element.getAttribute("class")) ?? "";
+            const classes = (await (await element).getAttribute("class")) ?? "";
             return classes.includes(cls) === options.present;
         },
         {
@@ -365,12 +361,12 @@ export async function waitForClass(
  */
 export async function waitForCallColor(
     browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
+    element: Target,
     options: {active: boolean},
 ): Promise<void> {
     await browser.waitUntil(
         async () => {
-            const classes = (await element.getAttribute("class")) ?? "";
+            const classes = (await (await element).getAttribute("class")) ?? "";
             return classes.includes("bg-[#4b8747]") === options.active;
         },
         {
@@ -388,13 +384,13 @@ export async function waitForCallColor(
  */
 export async function waitForCallingKey(
     browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
+    element: Target,
 ): Promise<void> {
     let seenGreen = false;
     let seenGray = false;
     await browser.waitUntil(
         async () => {
-            const classes = (await element.getAttribute("class")) ?? "";
+            const classes = (await (await element).getAttribute("class")) ?? "";
             seenGreen ||= classes.includes("bg-[#4b8747]");
             seenGray ||= classes.includes("bg-gray-300");
             return seenGreen && seenGray;
@@ -411,12 +407,12 @@ export async function waitForCallingKey(
  */
 export async function waitForPendingKey(
     browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
+    element: Target,
 ): Promise<void> {
     await browser.waitUntil(
         async () => {
             for (let sample = 0; sample < 12; sample++) {
-                const classes = (await element.getAttribute("class")) ?? "";
+                const classes = (await (await element).getAttribute("class")) ?? "";
                 const highlighted = await element
                     .$('./div[contains(@class, "bg-[#4b8747]")]')
                     .isExisting();
@@ -434,14 +430,11 @@ export async function waitForPendingKey(
  * highlight, steady over a window longer than two blink periods, so neither a
  * ringing nor a rejected or errored key can pass in its gray half.
  */
-export async function waitForIdleKey(
-    browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
-): Promise<void> {
+export async function waitForIdleKey(browser: WebdriverIO.Browser, element: Target): Promise<void> {
     await browser.waitUntil(
         async () => {
             for (let sample = 0; sample < 12; sample++) {
-                const classes = (await element.getAttribute("class")) ?? "";
+                const classes = (await (await element).getAttribute("class")) ?? "";
                 const highlighted = await element.$("./div").isExisting();
                 if (highlighted || !classes.includes("bg-gray-300")) return false;
                 await browser.pause(100);
@@ -461,7 +454,7 @@ export async function waitForIdleKey(
 export async function showClientKey(
     browser: WebdriverIO.Browser,
     displayName: string,
-): Promise<ChainablePromiseElement> {
+): Promise<WebdriverIO.Element> {
     await browser.waitUntil(
         async () => {
             if (await clientKey(browser, displayName).isExisting()) return true;
@@ -474,6 +467,20 @@ export async function showClientKey(
     const key = clientKey(browser, displayName);
     await key.waitForDisplayed();
     return key;
+}
+
+/**
+ * Waits until the client key for the given display name is gone. The page reuses the button of a
+ * removed client for the next one in the list, so waitForDisplayed({reverse: true}) can keep
+ * watching a button that now belongs to another client.
+ */
+export async function waitForClientKeyGone(
+    browser: WebdriverIO.Browser,
+    displayName: string,
+): Promise<void> {
+    await browser.waitUntil(async () => !(await clientKey(browser, displayName).isExisting()), {
+        timeoutMsg: `The client key for ${displayName} did not go away`,
+    });
 }
 
 /**
@@ -583,11 +590,11 @@ export async function inviteTarget(
  */
 export async function waitForErroredKey(
     browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
+    element: Target,
 ): Promise<void> {
     await browser.waitUntil(
         async () => {
-            const classes = (await element.getAttribute("class")) ?? "";
+            const classes = (await (await element).getAttribute("class")) ?? "";
             return classes.includes("bg-red-500");
         },
         {interval: 150, timeoutMsg: "Key did not blink red for the errored target"},
@@ -661,15 +668,12 @@ export type OverflowEdge = "top" | "bottom" | "left" | "right";
  * Returns the scroll container of the ScrollArea inside a pane: the element
  * whose scroll extents decide which overflow tabs show.
  */
-export function scrollAreaIn(pane: ChainablePromiseElement): ChainablePromiseElement {
+export function scrollAreaIn(pane: Target): ChainablePromiseElement {
     return pane.$('.//div[contains(@class, "overflow-auto")][contains(@class, "scrollbar-none")]');
 }
 
 /** Returns the tab on one edge of the ScrollArea inside a pane. */
-export function overflowTab(
-    pane: ChainablePromiseElement,
-    edge: OverflowEdge,
-): ChainablePromiseElement {
+export function overflowTab(pane: Target, edge: OverflowEdge): ChainablePromiseElement {
     return pane.$(`.//button[@data-overflow-edge="${edge}"]`);
 }
 
@@ -680,7 +684,7 @@ export function overflowTab(
  */
 export async function waitForOverflowTab(
     browser: WebdriverIO.Browser,
-    pane: () => ChainablePromiseElement,
+    pane: () => Target,
     edge: OverflowEdge,
     shown: boolean,
     timeoutMsg: string,
@@ -696,7 +700,7 @@ export async function waitForOverflowTab(
  * layout, so a single read cannot tell "fits" from "not measured yet".
  */
 export async function expectOverflowTabStays(
-    pane: () => ChainablePromiseElement,
+    pane: () => Target,
     edge: OverflowEdge,
     shown: boolean,
     windowMs: number,
@@ -737,7 +741,7 @@ export function frequencyObjects(browser: WebdriverIO.Browser): ChainablePromise
  */
 export async function dragHorizontally(
     browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
+    element: Target,
     deltaX: number,
     afterMove?: () => Promise<void>,
 ): Promise<void> {
@@ -794,10 +798,7 @@ export async function dragHorizontally(
 }
 
 /** Double-clicks an element, for the same reason click() dispatches in the page. */
-export async function doubleClick(
-    browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
-): Promise<void> {
+export async function doubleClick(browser: WebdriverIO.Browser, element: Target): Promise<void> {
     const el = await element;
     await browser.execute((node: HTMLElement) => {
         node.dispatchEvent(new MouseEvent("dblclick", {bubbles: true, cancelable: true}));
@@ -809,10 +810,7 @@ export async function doubleClick(
  * so click() cannot be used on the icon buttons the settings pages render
  * (the ring sound reset).
  */
-export async function clickSvg(
-    browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
-): Promise<void> {
+export async function clickSvg(browser: WebdriverIO.Browser, element: Target): Promise<void> {
     const el = await element;
     await browser.execute((node: Element) => {
         node.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true}));
@@ -970,7 +968,7 @@ export async function waitForEmptyMiniModeSlot(
  */
 export async function pressAndRelease(
     browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
+    element: Target,
 ): Promise<void> {
     const el = await element;
     await browser.execute((node: HTMLElement) => {

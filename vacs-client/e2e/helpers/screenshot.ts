@@ -2,7 +2,7 @@ import {copyFileSync, mkdirSync, writeFileSync} from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {PNG} from "pngjs";
-import type {ChainablePromiseElement} from "webdriverio";
+import type {Target} from "./browser.ts";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
@@ -39,7 +39,7 @@ export async function captureWindow(
  */
 export async function captureElement(
     browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
+    element: Target,
     name: string,
     options: {padding?: number} = {},
 ): Promise<string> {

@@ -8,6 +8,7 @@ import {click, getClient, mockCommand, pageButton, tauriApi} from "./browser.ts"
 import {writeGif} from "./gif.ts";
 import {SignalingTestClient} from "./signaling-client.ts";
 import {captureFrame, freezeClock, type Rect, writeImage} from "./screenshot.ts";
+import type {Target} from "./browser.ts";
 
 export {STATUS_INDICATOR, waitForConnectedCall} from "./browser.ts";
 
@@ -410,11 +411,11 @@ export async function emitEvent(
 /** Waits until a direct access key is clickable, i.e. its station is online. */
 export async function waitUntilEnabled(
     browser: WebdriverIO.Browser,
-    element: ChainablePromiseElement,
+    element: Target,
     label: string,
 ): Promise<void> {
-    await element.waitForDisplayed();
-    await browser.waitUntil(async () => await element.isEnabled(), {
+    await (await element).waitForDisplayed();
+    await browser.waitUntil(async () => await (await element).isEnabled(), {
         timeoutMsg: `${label} did not come online`,
     });
 }

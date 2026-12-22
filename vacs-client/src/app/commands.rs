@@ -884,6 +884,21 @@ async fn wait_for_fullscreen_exit(window: &WebviewWindow) {
     log::warn!("Window did not leave fullscreen in time");
 }
 
+/// Waits until the window has left the maximized state, for at most a second.
+///
+/// tao queues the unmaximize but resizes immediately, so a size set before the queue has run is
+/// overwritten with the size from before maximizing.
+#[cfg(target_os = "macos")]
+async fn wait_for_unmaximize(window: &WebviewWindow) {
+    for _ in 0..100 {
+        if !window.is_maximized().unwrap_or(false) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    log::warn!("Window did not leave the maximized state in time");
+}
+
 /// Waits until the window reports `size`, for at most half a second.
 async fn wait_for_window_size(window: &WebviewWindow, size: PhysicalSize<u32>) {
     for _ in 0..50 {
@@ -982,6 +997,9 @@ async fn set_mini_mode_enabled(
 
             #[cfg(target_os = "linux")]
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+            #[cfg(target_os = "macos")]
+            wait_for_unmaximize(window).await;
         } else {
             client_config
                 .update_window_state(app)

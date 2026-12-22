@@ -39,10 +39,12 @@ let vacsServer: ChildProcess | undefined;
 let exit = false;
 let serverStopRequested = false;
 
-export const config: WebdriverIO.MultiremoteConfig = {
+export const config: WebdriverIO.MultiRemoteConfig = {
     hostname: "127.0.0.1",
     specs: ["./specs/**/*.ts"],
     maxInstances: 1,
+    // The helpers rely on $ taking the first match, which wdio 10 rejects by default.
+    strictSelectors: false,
     // Mocha 11 loads specs with require() where Node supports require(esm); under tsx that
     // yields a CommonJS copy of the helpers, separate from the ESM copy this config set up.
     execArgv: ["--no-experimental-require-module"],

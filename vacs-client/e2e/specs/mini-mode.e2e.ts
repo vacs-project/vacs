@@ -64,7 +64,7 @@ const LAYOUT_SELECT = 'select[name="mini-mode-layout"]';
 async function enterMiniMode(app: WebdriverIO.Browser, layout: Layout = "IndicatorLeft") {
     await click(app, mainModeIndicator(app));
     await miniMode(app).waitForDisplayed({timeoutMsg: "The mini mode layout did not show"});
-    // The window is resized last, so every other window change is done by now.
+    // The window is resized last, except for the move to a remembered position.
     return waitForWindowSize(app, ...LAYOUT_SIZE[layout], "on entering the mini mode");
 }
 
@@ -144,10 +144,14 @@ async function fitWindowToScreen(app: WebdriverIO.Browser): Promise<void> {
 async function moveWindow(app: WebdriverIO.Browser, x: number, y: number): Promise<void> {
     const rect = await app.getWindowRect();
     await app.setWindowRect(x, y, rect.width, rect.height);
+    await waitForPosition(app, x, y);
+}
+
+async function waitForPosition(app: WebdriverIO.Browser, x: number, y: number): Promise<void> {
     await app.waitUntil(
         async () => {
-            const moved = await app.getWindowRect();
-            return moved.x === x && moved.y === y;
+            const rect = await app.getWindowRect();
+            return rect.x === x && rect.y === y;
         },
         {timeoutMsg: `The window did not move to ${x},${y}`},
     );
@@ -431,12 +435,8 @@ describe("Mini mode", function () {
         await waitForPersisted(app, "client.mini_mode.position", physical);
 
         await enterMiniMode(app, "IndicatorRight");
-        const rect = await app.getWindowRect();
-        if (rect.x !== MINI_POSITION.x || rect.y !== MINI_POSITION.y) {
-            throw new Error(
-                `The mini window did not return to ${MINI_POSITION.x},${MINI_POSITION.y}: ${rect.x},${rect.y}`,
-            );
-        }
+        // The window is moved only after it has its size.
+        await waitForPosition(app, MINI_POSITION.x, MINI_POSITION.y);
     });
 
     it("should persist the main window size on entering and restore the zoom on leaving", async () => {
@@ -497,10 +497,7 @@ describe("Mini mode", function () {
         });
 
         await enterMiniMode(app);
-        const rect = await app.getWindowRect();
-        if (rect.x !== MINI_POSITION.x || rect.y !== MINI_POSITION.y) {
-            throw new Error(`Re-entering did not open at the mini position: ${rect.x},${rect.y}`);
-        }
+        await waitForPosition(app, MINI_POSITION.x, MINI_POSITION.y);
     });
 
     it("should ignore a request to enter mini mode while already in it", async () => {
