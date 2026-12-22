@@ -13,6 +13,8 @@ pub const CLIENT_CHANNEL_CAPACITY: usize = 100;
 pub const CLIENT_WEBSOCKET_TASK_CHANNEL_CAPACITY: usize = 100;
 pub const CLIENT_WEBSOCKET_PING_INTERVAL: Duration = Duration::from_secs(10);
 pub const CLIENT_WEBSOCKET_PONG_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long the writer may take to send the disconnect reason before it is aborted.
+pub const CLIENT_WEBSOCKET_DISCONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 pub const SERVER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
