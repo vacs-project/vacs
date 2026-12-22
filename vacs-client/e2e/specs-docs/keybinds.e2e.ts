@@ -295,7 +295,7 @@ describe("Documentation screenshots: transmit and hotkeys", function () {
 const CALL_KEY_FIELD = '//select[@name="keybind-mode"]/following-sibling::div[1]/div[1]';
 const RADIO_KEY_FIELD = '//select[@name="radio-integration"]/following-sibling::div[1]/div[1]';
 
-async function openTransmitConfig(browser: WebdriverIO.Browser): Promise<ChainablePromiseElement> {
+async function openTransmitConfig(browser: WebdriverIO.Browser): Promise<WebdriverIO.Element> {
     await openSettings(browser);
     await openSettingsPage(browser, "Transmit");
     const transmit = subPage(browser, "Transmit Config");

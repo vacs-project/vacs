@@ -46,14 +46,14 @@ function appCapability(): InstanceCapability {
  *
  * Images land in e2e/screenshots/, or in VACS_SCREENSHOT_DIR when set.
  */
-export const config: WebdriverIO.MultiremoteConfig = {
+export const config: WebdriverIO.MultiRemoteConfig = {
     ...baseConfig,
     specs: ["./specs-docs/**/*.ts"],
     capabilities: {
         clientA: appCapability(),
         clientB: appCapability(),
         clientC: appCapability(),
-    } as WebdriverIO.MultiremoteConfig["capabilities"],
+    } as WebdriverIO.MultiRemoteConfig["capabilities"],
     // A retry would re-capture and overwrite; a failed capture should be
     // looked at rather than silently repeated.
     specFileRetries: 0,

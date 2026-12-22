@@ -24,7 +24,7 @@ configureInstances([{name: "clientA", port: REMOTE_APP_PORT}]);
  * WebDriver server is addressed as a plain remote driver (hostname + port),
  * while WebdriverIO's own driver management handles the chromium instance.
  */
-export const config: WebdriverIO.MultiremoteConfig = {
+export const config: WebdriverIO.MultiRemoteConfig = {
     ...base,
     specs: ["./specs-remote/**/*.ts"],
     // Chrome for Testing downloads default to os.tmpdir(); pin them to a
@@ -53,7 +53,7 @@ export const config: WebdriverIO.MultiremoteConfig = {
                 },
             },
         },
-    } as WebdriverIO.MultiremoteConfig["capabilities"],
+    } as WebdriverIO.MultiRemoteConfig["capabilities"],
 
     async beforeSession(...args) {
         // Mock VATSIM + vacs-server, from the base config.

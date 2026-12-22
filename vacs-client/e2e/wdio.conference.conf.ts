@@ -39,12 +39,12 @@ function appCapability(): InstanceCapability {
  * main config; only the instance count and the spec directory differ, so the
  * two-instance suite keeps its own tuned lifecycle.
  */
-export const config: WebdriverIO.MultiremoteConfig = {
+export const config: WebdriverIO.MultiRemoteConfig = {
     ...baseConfig,
     specs: ["./specs-conference/**/*.ts"],
     capabilities: {
         clientA: appCapability(),
         clientB: appCapability(),
         clientC: appCapability(),
-    } as WebdriverIO.MultiremoteConfig["capabilities"],
+    } as WebdriverIO.MultiRemoteConfig["capabilities"],
 };
