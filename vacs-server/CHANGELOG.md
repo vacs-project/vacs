@@ -1,5 +1,12 @@
 # Changelog 
 
+## [3.2.1](https://github.com/vacs-project/vacs/compare/vacs-server-v3.2.0...vacs-server-v3.2.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **vacs-server:** send the disconnect reason before closing the session ([#1551](https://github.com/vacs-project/vacs/issues/1551)) ([6aa9c0a](https://github.com/vacs-project/vacs/commit/6aa9c0aacf95294f232bfe716244c83adfbff110))
+
 ## [3.2.0](https://github.com/vacs-project/vacs/compare/vacs-server-v3.1.0...vacs-server-v3.2.0) (2026-12-21)
 
 
