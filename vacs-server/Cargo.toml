@@ -33,6 +33,7 @@ lru = { workspace = true }
 metrics = { workspace = true }
 nonzero_ext = { workspace = true }
 oauth2 = { workspace = true }
+oauth2-reqwest = { workspace = true }
 octocrab = { workspace = true }
 parking_lot = { workspace = true }
 regex = { workspace = true }
