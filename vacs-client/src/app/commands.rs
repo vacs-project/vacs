@@ -165,7 +165,7 @@ pub fn app_get_version() -> String {
 }
 
 /// The E2E harness terminates app instances with SIGKILL via this pid so no
-/// graceful-close side effects (cookie or config persistence) can leak state
+/// graceful-close side effects (such as config persistence) can leak state
 /// between test processes.
 #[cfg(feature = "e2e")]
 #[tauri::command]

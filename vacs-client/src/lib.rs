@@ -299,10 +299,6 @@ pub fn run() {
             if let RunEvent::WindowEvent {event: WindowEvent::CloseRequested {..}, ..} = event {
                 let app_handle = app_handle.clone();
                 tauri::async_runtime::block_on(async move {
-                    if let Err(err) = app_handle.state::<HttpState>().persist() {
-                        log::error!("Failed to persist http state: {err:#}");
-                    }
-
                     let (mut client_config, mini_mode) = {
                         let state = app_handle.state::<AppState>();
                         let state = state.lock().await;

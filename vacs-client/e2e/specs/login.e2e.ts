@@ -25,6 +25,16 @@ describe("Login Flow", () => {
         await connectButton.waitForDisplayed();
     });
 
+    it("should stay logged in when the app ends without a close request", async () => {
+        const client = getClient();
+        await authenticate(client, "10000001");
+        await client.$("button=Connect").waitForDisplayed();
+
+        await restartApps({keepPersistedState: true});
+
+        await getClient().$("button=Connect").waitForDisplayed();
+    });
+
     it("should fail to authenticate via mock OAuth with invalid credentials", async () => {
         const client = getClient();
         const loginButton = await client.$("button=Login via VATSIM");

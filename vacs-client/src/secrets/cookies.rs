@@ -115,6 +115,11 @@ impl SecureCookieStore {
     }
 
     fn get_or_generate_encryption_key() -> anyhow::Result<Key> {
+        // E2E runs unsigned rebuilds, which the macOS keychain answers with a prompt nobody sees.
+        if cfg!(feature = "e2e") {
+            return Ok(Key::from([0xE2; 32]));
+        }
+
         let generate_and_store = || -> anyhow::Result<Key> {
             let key = Key::generate();
             secrets::set_binary(SecretKey::CookieStoreEncryptionKey, key.as_ref())

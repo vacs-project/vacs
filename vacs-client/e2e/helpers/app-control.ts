@@ -15,9 +15,9 @@ import {fileURLToPath} from "url";
  * instance with a new process before re-creating the sessions.
  *
  * Ownership model: instances are always retired with SIGKILL, never
- * gracefully - a graceful close (window close -> CloseRequested) persists
- * the cookie store and would leak an authenticated session into the next
- * process. Instances spawned by this worker are killed via their child
+ * gracefully, so no close side effects reach the next process. The cookie
+ * store is written on login, so every boot removes it first. Instances
+ * spawned by this worker are killed via their child
  * handle; instances handed over by a previous worker are killed via the
  * port:pid ledger every spawn appends to; instances the service spawned at
  * run start are asked for their pid (the e2e-only app_process_id command)
@@ -132,14 +132,16 @@ function killTree(pid: number): boolean {
 /**
  * Replaces every configured app instance with a fresh process and
  * re-creates the WebDriver sessions. Call from a spec's beforeEach in
- * place of multiRemoteBrowser.reloadSession().
+ * place of multiRemoteBrowser.reloadSession(). With `keepPersistedState`
+ * the new instances boot on what the old ones left on disk, as after a
+ * crash or an update restart.
  */
-export async function restartApps(): Promise<void> {
+export async function restartApps({keepPersistedState = false} = {}): Promise<void> {
     await Promise.all(instances.map(instance => retireInstance(instance)));
     // Strictly between all retirements and any respawn, so it can never
     // catch a fresh instance's webview.
     killLingeringWebviews();
-    await bootInstances(instances);
+    await bootInstances(instances, keepPersistedState);
     await multiRemoteBrowser.reloadSession();
     // The embedded server accepts sessions before the webview finishes
     // navigating to the app page. An execute issued mid-navigation loses its
@@ -363,22 +365,22 @@ function killPortOwner(port: number): void {
  * created, so webdriverReady alone does not order the environment
  * creations.
  */
-async function bootInstances(list: AppInstance[]): Promise<void> {
+async function bootInstances(list: AppInstance[], keepPersistedState: boolean): Promise<void> {
     if (process.platform === "win32") {
         for (const instance of list) {
-            await bootInstance(instance);
+            await bootInstance(instance, keepPersistedState);
             await webviewProcessUp(15_000);
         }
     } else {
-        await Promise.all(list.map(instance => bootInstance(instance)));
+        await Promise.all(list.map(instance => bootInstance(instance, keepPersistedState)));
     }
 }
 
-async function bootInstance(instance: AppInstance): Promise<void> {
+async function bootInstance(instance: AppInstance, keepPersistedState: boolean): Promise<void> {
     await portClosed(instance.port, 15_000);
-    // A graceful close anywhere may have persisted session cookies; a fresh
-    // instance must always boot logged out.
-    clearPersistedAppState();
+    // A login anywhere has persisted session cookies, which must not reach a
+    // test that starts logged out.
+    if (!keepPersistedState) clearPersistedAppState();
     spawnInstance(instance);
     await webdriverReady(instance.port, 60_000);
 }

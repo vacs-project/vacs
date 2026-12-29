@@ -144,5 +144,7 @@ pub async fn auth_logout(
 
     app.emit("auth:unauthenticated", Value::Null).ok();
 
+    http_state.persist_or_log().await;
+
     Ok(())
 }

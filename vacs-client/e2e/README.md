@@ -69,9 +69,10 @@ Individual runs: `npx wdio run wdio.conf.ts --spec ./specs/call.e2e.ts`
 - `helpers/app-control.ts` owns app-process isolation: the embedded driver
   lives inside the app process, so a wdio `reloadSession()` alone would reuse
   the same still-logged-in process. Specs call `restartApps()` in
-  `beforeEach` instead, which SIGKILLs every instance (a graceful close would
-  persist the cookie store and leak the authenticated session into the next
-  process), clears persisted cookies, respawns, and re-creates the sessions.
+  `beforeEach` instead, which SIGKILLs every instance so that no close side
+  effects reach the next process, removes the persisted cookie store (a login
+  already writes it), respawns, and re-creates the sessions.
+  `restartApps({keepPersistedState: true})` keeps the store.
 - `helpers/auth.ts` talks to the mock's CRUD API (`seedController`,
   `removeController`, `resetMockState`) to drive datafeed changes mid-test.
 - `helpers/signaling-client.ts` is a raw WebSocket protocol client used as

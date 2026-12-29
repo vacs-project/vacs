@@ -49,5 +49,7 @@ pub async fn handle_auth_callback(app: &AppHandle, url: &str) -> Result<(), Erro
     log::info!("Successfully authenticated as CID {cid}");
     app.emit("auth:authenticated", cid).ok();
 
+    app.state::<HttpState>().persist_or_log().await;
+
     Ok(())
 }
