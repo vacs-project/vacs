@@ -70,6 +70,7 @@ impl Backend {
             client,
             http_client: reqwest::ClientBuilder::new()
                 .user_agent(APP_USER_AGENT)
+                .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .context("Failed to build HTTP client")?,
             vatsim_user_details_endpoint_url,
@@ -181,6 +182,13 @@ mod tests {
     use wiremock::matchers::{body_string_contains, header, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
+    fn backend_for(server: &MockServer) -> Backend {
+        let client = BasicClient::new(OAuthClientId::new("client".to_string()))
+            .set_auth_uri(AuthUrl::new(format!("{}/authorize", server.uri())).unwrap())
+            .set_token_uri(TokenUrl::new(format!("{}/token", server.uri())).unwrap());
+        Backend::new(client, format!("{}/user", server.uri())).unwrap()
+    }
+
     #[tokio::test]
     async fn authenticate_exchanges_oauth_code_for_user() {
         let server = MockServer::start().await;
@@ -205,10 +213,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = BasicClient::new(OAuthClientId::new("client".to_string()))
-            .set_auth_uri(AuthUrl::new(format!("{}/authorize", server.uri())).unwrap())
-            .set_token_uri(TokenUrl::new(format!("{}/token", server.uri())).unwrap());
-        let backend = Backend::new(client, format!("{}/user", server.uri())).unwrap();
+        let backend = backend_for(&server);
 
         let user = backend
             .authenticate(Credentials::OAuthCode {
@@ -222,5 +227,40 @@ mod tests {
             .unwrap();
 
         assert_eq!(user.cid, ClientId::from("10000001"));
+    }
+
+    #[tokio::test]
+    async fn authenticate_does_not_follow_redirects() {
+        let server = MockServer::start().await;
+        let redirect = ResponseTemplate::new(307).insert_header("location", "/elsewhere");
+        Mock::given(path("/token"))
+            .respond_with(redirect.clone())
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(path("/user"))
+            .respond_with(redirect)
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(path("/elsewhere"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(0)
+            .mount(&server)
+            .await;
+        let backend = backend_for(&server);
+
+        let code = Credentials::OAuthCode {
+            code: "auth-code".to_string(),
+            stored_state: "state".to_string(),
+            received_state: "state".to_string(),
+            pkce_verifier: "verifier".to_string(),
+        };
+        assert!(backend.authenticate(code).await.is_err());
+
+        let token = Credentials::AccessToken {
+            access_token: "access-token".to_string(),
+        };
+        assert!(backend.authenticate(token).await.is_err());
     }
 }
