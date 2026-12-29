@@ -23,10 +23,13 @@ pub struct SecureCookieStore {
 impl SecureCookieStore {
     pub fn new<P: AsRef<Path>>(path: P) -> anyhow::Result<Self> {
         let store = if path.as_ref().exists() {
-            Self::load(path.as_ref())
+            Self::load(path.as_ref(), Self::read_encryption_key())
         } else if path.as_ref().with_extension("bak").exists() {
             log::warn!("Encrypted cookie store on disk is missing, restoring from backup");
-            Self::load(path.as_ref().with_extension("bak"))
+            Self::load(
+                path.as_ref().with_extension("bak"),
+                Self::read_encryption_key(),
+            )
         } else {
             log::info!("Encrypted cookie store does not existing on disk, creating new one");
             CookieStore::new()
@@ -38,15 +41,28 @@ impl SecureCookieStore {
         })
     }
 
-    pub fn load<P: AsRef<Path>>(path: P) -> CookieStore {
+    fn load<P: AsRef<Path>>(path: P, key: anyhow::Result<Option<Key>>) -> CookieStore {
         log::debug!(
             "Loading encrypted cookie store from disk: {}",
             path.as_ref().display()
         );
         match fs::read(path.as_ref()) {
             Ok(encrypted) => {
+                // Not a corrupted file: the key may be readable again on the next start.
+                let key = match key {
+                    Ok(Some(key)) => key,
+                    unavailable => {
+                        if let Err(err) = unavailable {
+                            log::error!("{err:#}");
+                        }
+                        log::warn!("No encryption key, leaving the cookie store on disk");
+                        return CookieStore::new();
+                    }
+                };
+
                 log::trace!("Decrypting cookie store");
-                match Self::decrypt_store(encrypted).context("Failed to decrypt cookie store") {
+                match Self::decrypt_store(&key, encrypted).context("Failed to decrypt cookie store")
+                {
                     Ok(store) => store,
                     Err(err) => {
                         log::error!("Failed to decrypt cookie store: {err}");
@@ -114,38 +130,38 @@ impl SecureCookieStore {
         Ok(())
     }
 
-    fn get_or_generate_encryption_key() -> anyhow::Result<Key> {
+    /// `None` if there is no usable key. Some keyrings, KWallet among them, also answer like
+    /// that while locked, so only saving may create one.
+    fn read_encryption_key() -> anyhow::Result<Option<Key>> {
         // E2E runs unsigned rebuilds, which the macOS keychain answers with a prompt nobody sees.
         if cfg!(feature = "e2e") {
-            return Ok(Key::from([0xE2; 32]));
+            return Ok(Some(Key::from([0xE2; 32])));
         }
 
-        let generate_and_store = || -> anyhow::Result<Key> {
-            let key = Key::generate();
-            secrets::set_binary(SecretKey::CookieStoreEncryptionKey, key.as_ref())
-                .context("Failed to save cookie store encryption key")?;
-            Ok(key)
-        };
-
-        match secrets::get_binary(SecretKey::CookieStoreEncryptionKey) {
-            Ok(Some(key)) => match Key::try_from(key.as_slice()) {
-                Ok(key) => Ok(key),
-                Err(_) => {
-                    log::error!(
-                        "Stored cookie store encryption key has invalid length, regenerating"
-                    );
-                    generate_and_store()
-                }
-            },
-            Ok(None) => {
-                log::info!("Generating new cookie store encryption key");
-                generate_and_store()
-            }
-            Err(err) => anyhow::bail!(err.context("Failed to get cookie store encryption key")),
-        }
+        let key = secrets::get_binary(SecretKey::CookieStoreEncryptionKey)
+            .context("Failed to get cookie store encryption key")?;
+        Ok(key.and_then(|key| {
+            Key::try_from(key.as_slice())
+                .inspect_err(|_| {
+                    log::error!("Stored cookie store encryption key has invalid length");
+                })
+                .ok()
+        }))
     }
 
-    fn decrypt_store(encrypted: Vec<u8>) -> anyhow::Result<CookieStore> {
+    fn get_or_generate_encryption_key() -> anyhow::Result<Key> {
+        if let Some(key) = Self::read_encryption_key()? {
+            return Ok(key);
+        }
+
+        log::info!("Generating new cookie store encryption key");
+        let key = Key::generate();
+        secrets::set_binary(SecretKey::CookieStoreEncryptionKey, key.as_ref())
+            .context("Failed to save cookie store encryption key")?;
+        Ok(key)
+    }
+
+    fn decrypt_store(key: &Key, encrypted: Vec<u8>) -> anyhow::Result<CookieStore> {
         if encrypted.len() < NONCE_SIZE {
             anyhow::bail!(
                 "Encrypted cookie store content is too short ({} bytes), expected at least {} bytes",
@@ -158,8 +174,7 @@ impl SecureCookieStore {
         let nonce = Nonce::try_from(nonce)
             .map_err(|e| anyhow::anyhow!(e))
             .context("Failed to parse nonce")?;
-        let key = Self::get_or_generate_encryption_key()?;
-        let cipher = ChaCha20Poly1305::new(&key);
+        let cipher = ChaCha20Poly1305::new(key);
 
         let decrypted = cipher
             .decrypt(&nonce, ciphertext)
@@ -223,5 +238,22 @@ impl reqwest::cookie::CookieStore for SecureCookieStore {
         }
 
         HeaderValue::from_str(s.as_str()).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn store_without_a_readable_key_is_left_on_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".cookies");
+        fs::write(&path, b"encrypted store").unwrap();
+
+        SecureCookieStore::load(&path, Ok(None));
+        SecureCookieStore::load(&path, Err(anyhow::anyhow!("unlock prompt dismissed")));
+
+        assert_eq!(fs::read(&path).unwrap(), b"encrypted store");
     }
 }
