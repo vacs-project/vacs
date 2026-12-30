@@ -4,9 +4,10 @@ use anyhow::Context;
 use axum_login::{AuthUser, AuthnBackend, UserId};
 use oauth2::basic::BasicClient;
 use oauth2::{
-    AuthorizationCode, CsrfToken, EndpointNotSet, EndpointSet, HttpRequest, PkceCodeChallenge,
-    PkceCodeVerifier, TokenResponse,
+    AuthorizationCode, CsrfToken, EndpointNotSet, EndpointSet, PkceCodeChallenge, PkceCodeVerifier,
+    TokenResponse,
 };
+use oauth2_reqwest::ReqwestClient;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use vacs_protocol::vatsim::ClientId;
@@ -69,6 +70,7 @@ impl Backend {
             client,
             http_client: reqwest::ClientBuilder::new()
                 .user_agent(APP_USER_AGENT)
+                .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .context("Failed to build HTTP client")?,
             vatsim_user_details_endpoint_url,
@@ -132,7 +134,7 @@ impl AuthnBackend for Backend {
                     .client
                     .exchange_code(AuthorizationCode::new(code))
                     .set_pkce_verifier(PkceCodeVerifier::new(pkce_verifier))
-                    .request_async(&ReqwestClient(&self.http_client))
+                    .request_async(&ReqwestClient::from(self.http_client.clone()))
                     .await
                     .context("Failed to exchange code")
                     .map_err(|err| {
@@ -171,33 +173,94 @@ struct ConnectUserDetailsData {
     cid: ClientId,
 }
 
-// Wrapper for reqwest::Client to implement oauth2::AsyncHttpClient.
-// Required until oauth2 compatibility with reqwest >= 0.13.0 is fixed
-// See: https://github.com/ramosbugs/oauth2-rs/issues/333, https://github.com/ramosbugs/oauth2-rs/pull/334
-struct ReqwestClient<'a>(&'a reqwest::Client);
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use oauth2::{AuthUrl, ClientId as OAuthClientId, TokenUrl};
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+    use wiremock::matchers::{body_string_contains, header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
 
-impl<'a, 'c> oauth2::AsyncHttpClient<'c> for ReqwestClient<'a> {
-    type Error = oauth2::HttpClientError<reqwest::Error>;
-    type Future = std::pin::Pin<
-        Box<dyn Future<Output = Result<oauth2::HttpResponse, Self::Error>> + Send + Sync + 'c>,
-    >;
+    fn backend_for(server: &MockServer) -> Backend {
+        let client = BasicClient::new(OAuthClientId::new("client".to_string()))
+            .set_auth_uri(AuthUrl::new(format!("{}/authorize", server.uri())).unwrap())
+            .set_token_uri(TokenUrl::new(format!("{}/token", server.uri())).unwrap());
+        Backend::new(client, format!("{}/user", server.uri())).unwrap()
+    }
 
-    fn call(&'c self, request: HttpRequest) -> Self::Future {
-        Box::pin(async move {
-            let response = self
-                .0
-                .execute(request.try_into().map_err(Box::new)?)
-                .await
-                .map_err(Box::new)?;
-            let mut response_builder = http::Response::builder()
-                .status(response.status())
-                .version(response.version());
-            for (header_name, header_value) in response.headers() {
-                response_builder = response_builder.header(header_name, header_value);
-            }
-            response_builder
-                .body(response.bytes().await.map_err(Box::new)?.to_vec())
-                .map_err(oauth2::HttpClientError::Http)
-        })
+    #[tokio::test]
+    async fn authenticate_exchanges_oauth_code_for_user() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/token"))
+            .and(body_string_contains("code=auth-code"))
+            .and(body_string_contains("code_verifier=verifier"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "access_token": "access-token",
+                "token_type": "bearer",
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/user"))
+            .and(header("authorization", "Bearer access-token"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({"data": {"cid": "10000001"}})),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let backend = backend_for(&server);
+
+        let user = backend
+            .authenticate(Credentials::OAuthCode {
+                code: "auth-code".to_string(),
+                stored_state: "state".to_string(),
+                received_state: "state".to_string(),
+                pkce_verifier: "verifier".to_string(),
+            })
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(user.cid, ClientId::from("10000001"));
+    }
+
+    #[tokio::test]
+    async fn authenticate_does_not_follow_redirects() {
+        let server = MockServer::start().await;
+        let redirect = ResponseTemplate::new(307).insert_header("location", "/elsewhere");
+        Mock::given(path("/token"))
+            .respond_with(redirect.clone())
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(path("/user"))
+            .respond_with(redirect)
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(path("/elsewhere"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(0)
+            .mount(&server)
+            .await;
+        let backend = backend_for(&server);
+
+        let code = Credentials::OAuthCode {
+            code: "auth-code".to_string(),
+            stored_state: "state".to_string(),
+            received_state: "state".to_string(),
+            pkce_verifier: "verifier".to_string(),
+        };
+        assert!(backend.authenticate(code).await.is_err());
+
+        let token = Credentials::AccessToken {
+            access_token: "access-token".to_string(),
+        };
+        assert!(backend.authenticate(token).await.is_err());
     }
 }
