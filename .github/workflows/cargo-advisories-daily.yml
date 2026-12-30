@@ -1,0 +1,37 @@
+name: Cargo advisories • daily
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * *"
+
+permissions: {}
+
+concurrency:
+  group: cargo-advisories
+
+jobs:
+  advisories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --locked --version 0.22.3
+
+      # Exits nonzero for advisories as well as for its own errors; the next step tells them apart.
+      - name: Check advisories
+        run: cargo deny --all-features --format json check advisories 2> "$RUNNER_TEMP/advisories.jsonl" || true
+
+      - name: Update the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 .github/scripts/cargo_advisories.py "$RUNNER_TEMP/advisories.jsonl"

@@ -20,6 +20,7 @@ repos:
     rev: 0.22.3
     hooks:
       - id: cargo-deny
+        args: ["--all-features", "check", "bans", "licenses", "sources"]
   - repo: local
     hooks:
       - id: npm-lint
