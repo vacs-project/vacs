@@ -12,7 +12,6 @@ ignore = [
     { id = "RUSTSEC-2026-0194", reason = "tauri/ashpd/rfd dependency" },
     { id = "RUSTSEC-2026-0195", reason = "tauri/ashpd/rfd dependency" },
     { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 via webrtc 0.17 dtls, fixed only by the webrtc 0.21 migration" },
-    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4 via webrtc 0.17 dtls, AVX-512 backend needs a nightly build and x25519 is unaffected" },
 ]
 
 [licenses]
