@@ -2,6 +2,8 @@
 ; location under this key instead of Software\vacs\vacs, so updates lost a custom install folder.
 !define VACS300INSTALLKEY "Software\The vacs Project\vacs"
 
+!include "Win\RestartManager.nsh"
+
 Var VacsLegacyDir
 Var Vacs300Dir
 Var VacsLegacyInUse
@@ -97,6 +99,45 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+; Windows services open the exe for a moment, and the running checks abort at once on one they cannot
+; shut down (tauri-apps/tauri#16809). Waits about 12 seconds; drop once tauri-apps/tauri#16901 ships.
+!macro VacsWaitForExeHolders path
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $R0
+  Push $R1
+  StrCpy $R1 0
+  ${Do}
+    !insertmacro RestartManager_StartSession $R0
+    ${If} $R0 == ""
+      ${ExitDo}
+    ${EndIf}
+    !insertmacro RestartManager_RegisterFile $R0 "${path}"
+    ${If} $0 = 0
+      System::Call 'RSTRTMGR::RmGetList(i $R0, *i .r1, *i .r2, p 0, *i .r3) i .r0'
+    ${EndIf}
+    !insertmacro RestartManager_EndSession $R0
+    ; 234 is ERROR_MORE_DATA: something still holds the file.
+    ${If} $0 <> 234
+    ${OrIf} $R1 >= 40
+      ${ExitDo}
+    ${EndIf}
+    ${If} $R1 = 0
+      DetailPrint "Waiting for Windows to release ${path}"
+    ${EndIf}
+    IntOp $R1 $R1 + 1
+    Sleep 250
+  ${Loop}
+  Pop $R1
+  Pop $R0
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   ReadRegStr $VacsLegacyDir SHCTX "${MANUPRODUCTKEY}" ""
   StrCpy $Vacs300Dir ""
@@ -142,6 +183,12 @@ FunctionEnd
     DeleteRegKey /ifempty HKCU "${VACS300INSTALLKEY}"
     DeleteRegKey /ifempty HKCU "Software\The vacs Project"
   !endif
+
+  ; Only updates: a manual install with vacs open should prompt right away.
+  ${If} $UpdateMode = 1
+    !insertmacro VacsWaitForExeHolders "$INSTDIR\vacs-client.exe"
+    !insertmacro VacsWaitForExeHolders "$INSTDIR\${MAINBINARYNAME}.exe"
+  ${EndIf}
 
   ; Releases up to 2.8 installed the binary as vacs-client.exe. The template only checks for and
   ; removes the current binary, so a running old one would stay locked and be left behind.
