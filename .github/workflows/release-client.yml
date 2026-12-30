@@ -388,7 +388,7 @@ jobs:
           merge-multiple: true
 
       # A build leg only proves that some bundle exists, and a published release cannot be repaired.
-      - name: Verify every bundle is present
+      - name: Verify the bundle set
         working-directory: dist
         shell: bash
         run: |
