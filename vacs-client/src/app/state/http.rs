@@ -49,12 +49,15 @@ impl HttpState {
         })
     }
 
-    pub fn persist(&self) -> anyhow::Result<()> {
-        self.cookie_store
-            .save()
-            .context("Failed to save cookie store")?;
-
-        Ok(())
+    /// Saves the session cookies to disk, logging a failure instead of returning it.
+    pub async fn persist_or_log(&self) {
+        let cookie_store = self.cookie_store.clone();
+        // The keyring lookup can sit behind an unlock prompt for as long as the user takes.
+        match tauri::async_runtime::spawn_blocking(move || cookie_store.save()).await {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) => log::error!("Failed to save cookie store: {err:#}"),
+            Err(err) => log::error!("Failed to run cookie store save: {err}"),
+        }
     }
 
     pub fn clear_cookie_store(&self) -> anyhow::Result<()> {
