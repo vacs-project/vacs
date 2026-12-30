@@ -271,7 +271,7 @@ jobs:
         if: matrix.platform == 'ubuntu-24.04'
         shell: bash
         run: |
-          appimage=$(find "$PWD/target" -path '*/release/bundle/appimage/*.AppImage' -print -quit)
+          appimage=$(find "$PWD/target" -path '*/release/bundle/appimage/*' -prune -name '*.AppImage' -print -quit)
           test -n "$appimage"
           cd "$(mktemp -d)"
           "$appimage" --appimage-extract > /dev/null
@@ -322,8 +322,8 @@ jobs:
             target/**/release/bundle/**/*.deb.sig
             target/**/release/bundle/**/*.rpm
             target/**/release/bundle/**/*.rpm.sig
-            target/**/release/bundle/**/*.AppImage
-            target/**/release/bundle/**/*.AppImage.sig
+            target/**/release/bundle/appimage/*.AppImage
+            target/**/release/bundle/appimage/*.AppImage.sig
             target/**/release/bundle/macos/vacs*_*_*.app.tar.gz
             target/**/release/bundle/macos/vacs*_*_*.app.tar.gz.sig
             target/**/release/bundle/dmg/*.dmg
@@ -349,8 +349,8 @@ jobs:
             target/**/release/bundle/**/*.deb.sig
             target/**/release/bundle/**/*.rpm
             target/**/release/bundle/**/*.rpm.sig
-            target/**/release/bundle/**/*.AppImage
-            target/**/release/bundle/**/*.AppImage.sig
+            target/**/release/bundle/appimage/*.AppImage
+            target/**/release/bundle/appimage/*.AppImage.sig
             target/**/release/bundle/macos/vacs*_*_*.app.tar.gz
             target/**/release/bundle/macos/vacs*_*_*.app.tar.gz.sig
             target/**/release/bundle/dmg/*.dmg
@@ -364,7 +364,7 @@ jobs:
             target/**/release/bundle/**/*.exe
             target/**/release/bundle/**/*.deb
             target/**/release/bundle/**/*.rpm
-            target/**/release/bundle/**/*.AppImage
+            target/**/release/bundle/appimage/*.AppImage
             target/**/release/bundle/macos/vacs*_*_*.app.tar.gz
             target/**/release/bundle/dmg/*.dmg
           sbom-path: sbom.spdx.json
@@ -394,6 +394,7 @@ jobs:
         run: |
           set -euo pipefail
           status=0
+          known=()
           for pattern in \
             '*.rpm' '*.rpm.sig' \
             '*_amd64.deb' '*_amd64.deb.sig' \
@@ -406,7 +407,13 @@ jobs:
               echo "Expected exactly one $pattern, found $count" >&2
               status=1
             fi
+            known+=(! -name "$pattern")
           done
+          unexpected=$(find . -type f "${known[@]}")
+          if [[ -n "$unexpected" ]]; then
+            echo "Unexpected files:" "$unexpected" >&2
+            status=1
+          fi
           exit "$status"
 
       - name: Generate checksums

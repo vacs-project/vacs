@@ -28,7 +28,7 @@ Two guards run before anything is published:
 
 - **Every bundle is present.** Each build leg only proves that some bundle exists, so the release
   job checks for exactly one file per expected bundle pattern (deb, rpm, AppImage, NSIS installer,
-  both DMGs, both app archives, and each `.sig`).
+  both DMGs, both app archives, and each `.sig`), and for no other file.
 - **Exactly one draft exists for the tag.** Without the draft, publishing would produce a release
   without its changelog. With two releases on the tag, the publish step would pick whichever GitHub
   returns first, so stale manual drafts for a version must be deleted before its release PR is merged.
