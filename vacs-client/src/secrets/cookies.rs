@@ -130,8 +130,8 @@ impl SecureCookieStore {
         Ok(())
     }
 
-    /// `None` if there is no usable key. Some keyrings, KWallet among them, also answer like
-    /// that while locked, so only saving may create one.
+    /// `None` if there is no usable key. Only saving may create one: a new key makes the store on
+    /// disk unreadable.
     fn read_encryption_key() -> anyhow::Result<Option<Key>> {
         // E2E runs unsigned rebuilds, which the macOS keychain answers with a prompt nobody sees.
         if cfg!(feature = "e2e") {

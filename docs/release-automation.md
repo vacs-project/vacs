@@ -5,8 +5,8 @@ this order, all inside [release-client](../.github/workflows/release-client.yml)
 
 1. release-please creates the tag and a **draft** release carrying the changelog.
 2. The tag push builds, signs and attests the bundles on all platforms.
-3. The release job checks that every bundle is present and that exactly one draft exists for the
-   tag, uploads the bundles and checksums into the draft, and publishes it last.
+3. The release job checks that every bundle and no other file is present, and that exactly one draft
+   exists for the tag, uploads the bundles and checksums into the draft, and publishes it last.
 4. The servers' release catalogs are reloaded so the updater offers the new version at once.
 5. The Homebrew cask is bumped.
 
@@ -26,9 +26,9 @@ a broken one needs a new patch version.
 
 Two guards run before anything is published:
 
-- **Every bundle is present.** Each build leg only proves that some bundle exists, so the release
-  job checks for exactly one file per expected bundle pattern (deb, rpm, AppImage, NSIS installer,
-  both DMGs, both app archives, and each `.sig`), and for no other file.
+- **The bundle set is complete and has no extras.** Each build leg only proves that some bundle
+  exists, so the release job checks for exactly one file per expected bundle pattern (deb, rpm,
+  AppImage, NSIS installer, both DMGs, both app archives, and each `.sig`), and for no other file.
 - **Exactly one draft exists for the tag.** Without the draft, publishing would produce a release
   without its changelog. With two releases on the tag, the publish step would pick whichever GitHub
   returns first, so stale manual drafts for a version must be deleted before its release PR is merged.

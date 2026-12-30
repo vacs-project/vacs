@@ -37,6 +37,7 @@ cookie_store = "0.22.1"
 cpal = { version = "0.18.2", features = ["pipewire"] }
 csv = "1.4.0"
 dashmap = "6.2.1"
+dbus-secret-service = "4.2.0"
 # The zbus store panics inside a tokio runtime: ashpd enables zbus/tokio, which makes zbus's
 # blocking API start its own runtime. The libdbus store has no runtime.
 dbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }
