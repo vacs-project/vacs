@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.2.1](https://github.com/vacs-project/vacs/compare/vacs-client-v3.2.0...vacs-client-v3.2.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **vacs-client:** keep the login across updates ([#1571](https://github.com/vacs-project/vacs/issues/1571)) ([da2aab7](https://github.com/vacs-project/vacs/commit/da2aab702458e6896121ce40694971a7e79c40b7))
+* **vacs-client:** keep the mini mode corners transparent on Windows ([#1553](https://github.com/vacs-project/vacs/issues/1553)) ([911bde4](https://github.com/vacs-project/vacs/commit/911bde4beb64e3f258bea057a2e1e6ca8a7f87f0))
+* **vacs-client:** unlock the keyring before replacing the cookie encryption key ([#1577](https://github.com/vacs-project/vacs/issues/1577)) ([3a856f8](https://github.com/vacs-project/vacs/commit/3a856f8c1136e4649f515aef41704ca1c38f5909))
+* **vacs-client:** wait for other programs to release the exe before windows updates ([#1568](https://github.com/vacs-project/vacs/issues/1568)) ([1c515ec](https://github.com/vacs-project/vacs/commit/1c515ecd674709c9c45a9b131541ee6fbca2fa6f))
+
 ## [3.2.0](https://github.com/vacs-project/vacs/compare/vacs-client-v3.1.0...vacs-client-v3.2.0) (2026-12-22)
 
 
