@@ -116,6 +116,18 @@ updates:
     rebase-strategy: auto
     labels: ["dependencies"]
 
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00" # UTC
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    rebase-strategy: auto
+    labels: ["dependencies"]
+
   - package-ecosystem: "docker"
     directory: "/vacs-server"
     schedule:

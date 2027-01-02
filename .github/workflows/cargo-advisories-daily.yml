@@ -23,8 +23,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # Dependabot bumps the version in the pre-commit config but not one written out here.
       - name: Install cargo-deny
-        run: cargo install cargo-deny --locked --version 0.22.3
+        run: |
+          version=$(yq -e '.repos[] | select(.repo == "*/cargo-deny") | .rev' .pre-commit-config.yaml)
+          cargo install cargo-deny --locked --version "$version"
 
       # Exits nonzero for advisories as well as for its own errors; the next step tells them apart.
       - name: Check advisories
