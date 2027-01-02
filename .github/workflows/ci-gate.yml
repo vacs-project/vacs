@@ -101,7 +101,7 @@ jobs:
           min-severity: low
           inputs: .github/
 
-  # Blocks known-vulnerable dependencies; cargo-deny's advisories check is advisory.
+  # Blocks known-vulnerable dependencies; RustSec advisories run in cargo-advisories-daily.yml.
   dependency-review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

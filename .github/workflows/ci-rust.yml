@@ -11,14 +11,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        checks:
-          - advisories
-          - bans licenses sources
-    # prevent a sudden announcement of a new advisory from failing CI
-    continue-on-error: ${{ matrix.checks == 'advisories' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,10 +21,11 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           arguments: --all-features
-          command: check ${{ matrix.checks }}
+          # advisories run in cargo-advisories-daily.yml: they change without the PR changing
+          command: check bans licenses sources
 
       - name: Summary
-        run: echo "### ✅ Cargo Deny - ${{ matrix.checks }}" >> $GITHUB_STEP_SUMMARY
+        run: echo "### ✅ Cargo Deny - bans, licenses and sources" >> $GITHUB_STEP_SUMMARY
 
   cargo-machete:
     runs-on: ubuntu-latest
